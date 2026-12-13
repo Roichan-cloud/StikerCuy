@@ -5,3 +5,6 @@ dist/
 app/android/
 app/www/nodejs/
 auth/
+nodejs/public/vendor/
+nodejs/public/fonts/
+ui/node_modules/

@@ -31,9 +31,9 @@ const fmt=e=>(e&&(e.message||e.errorMessage))||JSON.stringify(e);
     log('Layanan ffmpeg: port '+info.port+'\nFolder biner: '+info.binDir);
     try{await call('Nodejs','start',{env:{FFMPEG_PORT:String(info.port),FFMPEG_TOKEN:info.token,PORT:'3000'}});log('Node.js dimulai')}
     catch(e){log('Node.js start: '+fmt(e)+' (diabaikan jika sudah berjalan)')}
-    for(let i=0;i<90;i++){if(await ready()){$('#st').textContent='Siap.';log('Server siap');$('#open').disabled=$('#diag').disabled=$('#logb').disabled=false;return}await sleep(1000)}
+    for(let i=0;i<90;i++){if(await ready()){$('#st').textContent='Siap.';log('Server siap');location.replace(BASE+'/');return}await sleep(1000)}
     throw new Error('Server Node tidak menjawab setelah 90 detik')
-  }catch(e){$('#st').textContent='Gagal memulai';log('ERROR: '+fmt(e))}
+  }catch(e){$('#st').textContent='Gagal memulai';log('ERROR: '+fmt(e));$('#open').disabled=$('#diag').disabled=$('#logb').disabled=false}
 })();
 $('#open').onclick=()=>location.href=BASE+'/';
 $('#logb').onclick=()=>location.href=BASE+'/log';

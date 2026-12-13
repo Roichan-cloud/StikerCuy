@@ -3,8 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "main": "mobile.js",
-  "scripts": { "start": "node server.js", "test": "node test/web.js && node test/proc.js" },
-  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/web.js && node test/proc.js && node test/ui.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
     "@whiskeysockets/baileys": "^6.7.0",
     "pino": "^9.0.0",

@@ -76,9 +76,12 @@ function createApp({ session, queue }) {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
         return res.end(indexHtml());
       }
-      if (req.method === 'GET' && pathname === '/logo.png') {
-        res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' });
-        return res.end(fs.readFileSync(path.join(__dirname, 'public', 'logo.png')));
+      if (req.method === 'GET' && /^\/(app\.js|app\.css|logo\.png|ian-studio\.jpg|vendor\/[\w.-]+\.js|fonts\/[\w.-]+\.woff2)$/.test(pathname)) {
+        const file = path.join(__dirname, 'public', pathname);
+        if (!fs.existsSync(file)) return json(res, 404, { error: 'Tidak ditemukan.' });
+        const types = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
+        res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+        return res.end(fs.readFileSync(file));
       }
       if (req.method === 'GET' && pathname === '/log') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
@@ -93,6 +96,8 @@ function createApp({ session, queue }) {
       if (req.method === 'POST' && req.headers['x-requested-with'] !== 'sticker-ui') return json(res, 403, { error: 'Ditolak.' });
 
       if (req.method === 'GET' && pathname === '/api/status') return json(res, 200, session.status());
+      if (req.method === 'GET' && pathname === '/api/diag') return json(res, 200, { text: await require('./lib/diag').diag() });
+      if (req.method === 'GET' && pathname === '/api/logtext') return json(res, 200, { text: require('./lib/logbuf').text() });
 
       if (req.method === 'POST' && pathname === '/api/link') {
         const { method, phone } = JSON.parse((await readBody(req, 1e5)).toString() || '{}');

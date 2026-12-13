@@ -1,0 +1,443 @@
+/* StikerCuy UI — React (UMD) tanpa bundler: komponen ditulis dengan h = React.createElement. */
+(function () {
+'use strict';
+const root = document.getElementById('root');
+if (!window.React || !window.ReactDOM) { root.textContent = 'React belum terpasang. Jalankan scripts/prepare-ui.sh.'; return; }
+const { createElement: h, useState, useEffect, useRef } = React;
+const VERSION = '0.1.0', TEAM = 'IAN STUDIO LOCALIZE', MAXMB = 64, MAXV = 8;
+const TINT = ['#F4B942', '#2EC4B6', '#7C6CF0', '#F07C9B'];
+const LS = {
+  get: (k, d = '') => { try { const v = localStorage.getItem('sc.' + k); return v === null ? d : v; } catch { return d; } },
+  set: (k, v) => { try { localStorage.setItem('sc.' + k, v); } catch { /* abaikan */ } },
+};
+const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const once = (el, ev) => new Promise((r) => { const t = setTimeout(r, 4000); el.addEventListener(ev, () => { clearTimeout(t); r(); }, { once: true }); });
+const fmtT = (t) => { t = Math.max(0, t); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0'); };
+const ago = (at) => { const d = Math.floor((Date.now() - at) / 864e5); return d <= 0 ? 'hari ini' : d === 1 ? 'kemarin' : d < 7 ? d + ' hari lalu' : 'minggu lalu'; };
+const initials = (n) => ((String(n).match(/[\p{L}\p{N}]/gu) || ['#']).slice(0, 2).join('') || '#').toUpperCase();
+const tint = (s) => TINT[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % 4];
+const isImgEl = (it) => it.file.type.startsWith('image/');
+async function api(p, o = {}) {
+  const r = await fetch(p, { ...o, headers: { 'X-Requested-With': 'sticker-ui', ...(o.headers || {}) } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || 'Gagal (' + r.status + ')'); e.detail = j.detail; throw e; }
+  return j;
+}
+const P = {
+  shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>', link: '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>', send: '<path d="M3 11l18-8-8 18-2-8-8-2z"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>', crop: '<path d="M6 2v14a2 2 0 002 2h14M2 6h14a2 2 0 012 2v14"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  vol: '<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 9a4 4 0 010 6"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/>',
+  check: '<path d="M5 12l5 5 9-10"/>', chev: '<path d="M9 5l7 7-7 7"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  home: '<path d="M4 11l8-7 8 7v9H4z"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
+};
+const Ic = (n, s = 24) => h('svg', { width: s, height: s, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, style: { flex: 'none' }, dangerouslySetInnerHTML: { __html: P[n] } });
+const Tile = (c, s, r) => h('div', { className: 'tile', style: { background: c, width: s, height: s, borderRadius: r } }, h('i'));
+const Btn = (p) => h('button', { className: 'btn ' + (p.k || 'pri'), onClick: p.onClick, disabled: p.disabled }, p.children);
+const Top = ({ t, s, right, onBack }) => h('div', { className: 'top' },
+  h('button', { className: 'ibtn', 'aria-label': 'Kembali', onClick: onBack }, Ic('back', 22)),
+  h('div', { className: 'mid' }, h('div', { className: 't1' }, t), s ? h('div', { className: 't2' }, s) : null),
+  h('div', { style: { minWidth: 44, textAlign: 'right' } }, right));
+
+/* tampilan hasil crop (dipakai di pratinjau, gelembung chat, thumbnail) */
+function CropView({ it, box, r }) {
+  const c = it.crop || { x: 0, y: 0, w: 1, h: 1 }, nw = it.nw || 1, nh = it.nh || 1;
+  const ar = (c.w * nw) / (c.h * nh);
+  const bw = ar >= 1 ? box : box * ar, bh = ar >= 1 ? box / ar : box;
+  const mw = bw / c.w, mh = (mw * nh) / nw;
+  const st = { width: mw, height: mh, left: -c.x * mw, top: -c.y * mh };
+  const m = isImgEl(it) ? h('img', { src: it.url, style: st, alt: '' }) : h('video', { src: it.url + '#t=0.1', style: st, muted: true, playsInline: true, preload: 'metadata' });
+  return h('div', { style: { width: box, height: box, display: 'flex', alignItems: 'center', justifyContent: 'center' } }, h('div', { className: 'cv', style: { width: bw, height: bh, borderRadius: r || 0 } }, m));
+}
+
+/* ---------- layar ---------- */
+const Splash = () => h('div', { className: 'screen', style: { background: '#02DA2B', alignItems: 'center', justifyContent: 'center', gap: 20 } },
+  h('img', { src: '/logo.png', className: 'logo', alt: '' }), h('h1', { style: { fontSize: 30, color: '#0A1F12' } }, 'StikerCuy'),
+  h('div', { style: { color: '#0A1F12', fontSize: 14 } }, 'Stiker bersuara untuk WhatsApp'));
+
+const Welcome = ({ onOk, again }) => {
+  const row = (i, t, d) => h('div', { className: 'row', style: { alignItems: 'flex-start', gap: 14 }, key: t }, h('div', { className: 'ico', style: { background: 'var(--card)' } }, Ic(i, 22)),
+    h('div', null, h('div', { style: { fontWeight: 600, fontSize: 16 } }, t), h('div', { className: 'mut', style: { fontSize: 14, lineHeight: '20px' } }, d)));
+  return h('div', { className: 'screen' }, h('div', { className: 'scroll', style: { paddingTop: 40 } },
+    h('div', { className: 'ico', style: { width: 72, height: 72, borderRadius: 36, marginBottom: 24 } }, Ic('shield', 34)),
+    h('h1', { style: { fontSize: 32, lineHeight: '38px', marginBottom: 28 } }, 'Sebelum mulai'),
+    h('div', { className: 'col', style: { gap: 24 } },
+      row('link', 'Pakai nomor cadangan', 'StikerCuy menautkan WhatsApp lewat cara tidak resmi, jadi akun bisa dibatasi atau diblokir.'),
+      row('lock', 'Datamu tetap di HP', 'Sesi dan media diproses di perangkat ini dan dihapus setelah terkirim.'),
+      row('send', 'Kirim ke chat atau grup', 'Pilih tujuan sendiri. Stiker langsung terkirim tanpa paket stiker.'))),
+    h('div', { className: 'foot' }, Btn({ onClick: onOk, children: again ? 'Mengerti' : 'Saya mengerti' })));
+};
+
+function Link(a) {
+  const L = a.link, [m, setM] = useState('code'), [ph, setPh] = useState(LS.get('phone')), [err, setErr] = useState('');
+  const go = async () => { setErr(''); LS.set('phone', ph); try { await api('/api/link', { method: 'POST', body: JSON.stringify({ method: m, phone: ph }), headers: { 'Content-Type': 'application/json' } }); } catch (e) { setErr(e.message); } };
+  return h('div', { className: 'screen' }, Top({ t: 'Tautkan WhatsApp', s: 'Seperti menautkan perangkat baru', onBack: a.back }),
+    h('div', { className: 'scroll' },
+      h('div', { className: 'seg', style: { margin: '8px 0 16px' } }, [['code', 'Kode pairing'], ['qr', 'Pindai QR']].map(([k, l]) => h('button', { key: k, className: m === k ? 'on' : '', onClick: () => setM(k) }, l))),
+      m === 'code' ? h('div', null, h('label', { className: 'lbl', htmlFor: 'ph' }, 'Nomor telepon (dengan kode negara)'), h('input', { id: 'ph', className: 'field', type: 'tel', inputMode: 'tel', placeholder: '628123456789', value: ph, onChange: (e) => setPh(e.target.value) })) : null,
+      Btn({ k: 'dk', onClick: go, disabled: L.state === 'connecting', children: L.state === 'connecting' ? 'Menghubungkan…' : m === 'code' ? 'Minta kode' : 'Buat QR' }),
+      L.code ? h('div', { className: 'card', style: { textAlign: 'center', marginTop: 16 } }, h('div', { className: 'mut small' }, 'Masukkan kode ini di WhatsApp'), h('div', { className: 'sora', style: { fontSize: 32, letterSpacing: 4, color: 'var(--gd)', margin: '8px 0' } }, L.code), h('div', { className: 'mut small' }, 'Perangkat tertaut › Tautkan perangkat › Tautkan dengan nomor telepon saja')) : null,
+      L.qr ? h('div', { className: 'card', style: { marginTop: 16 } }, h('img', { src: L.qr, width: 240, height: 240, className: 'qr', alt: 'Kode QR' })) : null,
+      (err || L.message) ? h('div', { className: 'warnc' }, err || L.message) : null));
+}
+
+const Nav = ({ on, a }) => h('nav', { className: 'nav' }, [['home', 'Beranda', () => a.go('home', true)], ['plus', 'Buat', a.start], ['gear', 'Pengaturan', () => a.go('settings', true)]].map(([i, l, f], k) =>
+  h('button', { key: l, className: on === k ? 'on' : '', onClick: f }, h('span', { className: 'pl' }, Ic(i, 22)), l)));
+
+function Home(a) {
+  const ok = a.link.state === 'connected';
+  const pack = (p, i) => h('div', { className: 'card row', key: i, style: { padding: 12, gap: 14 } },
+    h('div', { style: { display: 'grid', gridTemplateColumns: '30px 30px', gap: 4 } }, [0, 1, 2, 3].map((j) => h('div', { key: j }, Tile(TINT[(i + j) % 4], 30, 8)))),
+    h('div', { className: 'grow' }, h('div', { style: { fontWeight: 600, fontSize: 16 } }, p.name), h('div', { className: 'mut small' }, p.count + ' stiker · ' + p.sound + ' bersuara'), h('div', { className: 'mut', style: { fontSize: 12 } }, 'Ke ' + p.dest + ' · ' + ago(p.at))),
+    h('button', { className: 'btn sec', style: { width: 'auto', height: 44, padding: '0 16px', fontSize: 14, borderRadius: 14 }, onClick: () => { a.setPack(p.name); a.setAuthor(p.author); a.start(); } }, 'Pakai lagi'));
+  return h('div', { className: 'screen' }, h('div', { className: 'scroll', style: { paddingTop: 10 } },
+    h('div', { className: 'row' }, h('img', { src: '/logo.png', width: 36, height: 36, style: { borderRadius: 10 }, alt: '' }), h('div', { className: 'sora grow', style: { fontSize: 20 } }, 'StikerCuy'),
+      h('button', { className: 'pill', style: { border: 0, color: 'var(--ink)' }, onClick: () => a.go('link') }, h('span', { className: 'dot', style: { background: ok ? 'var(--gd)' : '#C62828' } }), ok ? 'Tertaut' : 'Belum tertaut')),
+    h('div', { className: 'cta' }, h('div', { style: { fontWeight: 600, fontSize: 13, marginBottom: 6 } }, 'Mulai dari sini'), h('h2', { style: { fontSize: 28, lineHeight: '34px', marginBottom: 8 } }, 'Buat paket stiker'),
+      h('div', { style: { fontSize: 14, marginBottom: 20 } }, 'Foto, video, dan suara jadi stiker bersuara.'),
+      h('button', { className: 'btn dk', style: { width: 'auto', padding: '0 22px', height: 52 }, onClick: a.start }, Ic('plus', 20), ok ? 'Buat sekarang' : 'Tautkan dulu')),
+    h('div', { className: 'row', style: { justifyContent: 'space-between', margin: '24px 0 10px' } }, h('h2', { style: { fontSize: 19 } }, 'Paket terakhir')),
+    a.packs.length ? h('div', { className: 'col', style: { gap: 10 } }, a.packs.slice(0, 5).map(pack)) : h('div', { className: 'card mut', style: { fontSize: 14 } }, 'Belum ada paket. Paket yang sudah kamu kirim akan muncul di sini.')),
+    Nav({ on: 0, a }));
+}
+
+/* ---------- editor ---------- */
+function Stage({ it, sref, onCrop }) {
+  const drag = useRef(null), c = it.crop || { x: 0, y: 0, w: 1, h: 1 };
+  const down = (e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); drag.current = { m: e.target.dataset.h || 'move', sx: e.clientX, sy: e.clientY, r: sref.current.getBoundingClientRect(), o: { ...c } }; };
+  const move = (e) => {
+    const d = drag.current; if (!d) return;
+    const M = 0.08, dx = (e.clientX - d.sx) / d.r.width, dy = (e.clientY - d.sy) / d.r.height; let { x, y, w, h: hh } = d.o; const k = d.m;
+    if (k === 'move') { x = clamp(x + dx, 0, 1 - w); y = clamp(y + dy, 0, 1 - hh); }
+    else {
+      if (k.includes('w')) { const nx = clamp(x + dx, 0, x + w - M); w += x - nx; x = nx; }
+      if (k.includes('e')) w = clamp(w + dx, M, 1 - x);
+      if (k.includes('n')) { const ny = clamp(y + dy, 0, y + hh - M); hh += y - ny; y = ny; }
+      if (k.includes('s')) hh = clamp(hh + dy, M, 1 - y);
+    }
+    onCrop({ x, y, w, h: hh });
+  };
+  const up = () => { drag.current = null; };
+  const media = isImgEl(it) ? h('img', { src: it.url, className: 'media', draggable: false, alt: '' }) : h('video', {
+    src: it.url, className: 'media', muted: true, playsInline: true, autoPlay: true, ref: (v) => { if (v) v.muted = true; },
+    onLoadedMetadata: (e) => { e.target.currentTime = it.start; },
+    onTimeUpdate: (e) => { const v = e.target; if (v.currentTime >= it.end - 0.05 || v.currentTime < it.start - 0.15) { v.currentTime = it.start; v.play().catch(() => {}); } },
+  });
+  const label = it.audioMode === 'video' ? 'Suara asli' : it.audioMode === 'file' ? 'Audio .mp3' : '';
+  return h('div', { className: 'stagewrap' }, h('div', { className: 'stage', ref: sref }, media,
+    h('div', { className: 'cbox', style: { left: c.x * 100 + '%', top: c.y * 100 + '%', width: c.w * 100 + '%', height: c.h * 100 + '%' }, onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up },
+      ['nw', 'ne', 'sw', 'se'].map((k) => h('b', { key: k, 'data-h': k, className: 'hd ' + k }))),
+    label ? h('div', { className: 'badge' }, Ic('vol', 16), label) : null));
+}
+
+function Filmstrip({ it, onRange }) {
+  const [fr, setFr] = useState([]), ref = useRef(null), drag = useRef(null);
+  useEffect(() => {
+    if (!it.dur) return undefined;
+    let dead = false;
+    (async () => {
+      const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = it.url;
+      await once(v, 'loadeddata');
+      const hh = 56, ww = Math.max(24, Math.round((hh * (it.nw || 1)) / (it.nh || 1))), c = document.createElement('canvas'); c.width = ww; c.height = hh;
+      const g = c.getContext('2d'), out = [];
+      for (let k = 0; k < 8 && !dead; k++) { v.currentTime = Math.min(it.dur - 0.05, (it.dur * (k + 0.5)) / 8); await once(v, 'seeked'); g.drawImage(v, 0, 0, ww, hh); out.push(c.toDataURL('image/jpeg', 0.55)); setFr(out.slice()); }
+    })().catch(() => {});
+    return () => { dead = true; };
+  }, [it.id, it.dur]);
+  const d = it.dur || 1, sf = (it.start / d) * 100, ef = (it.end / d) * 100, MIN = Math.min(0.5, d / 2);
+  const down = (e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = e.currentTarget.dataset.k; };
+  const move = (e) => {
+    if (!drag.current) return;
+    const r = ref.current.getBoundingClientRect(), t = clamp((e.clientX - r.left) / r.width, 0, 1) * d;
+    if (drag.current === 'a') onRange({ start: clamp(t, Math.max(0, it.end - MAXV), it.end - MIN), end: it.end });
+    else onRange({ start: it.start, end: clamp(t, it.start + MIN, Math.min(d, it.start + MAXV)) });
+  };
+  const up = () => { drag.current = null; };
+  return h('div', null,
+    h('div', { className: 'row', style: { justifyContent: 'space-between', marginBottom: 8, fontWeight: 600, fontSize: 13 } }, h('span', { className: 'mut' }, 'Durasi'), h('span', { style: { color: 'var(--g)' } }, fmtT(it.start) + ' – ' + fmtT(it.end) + ' · ' + (it.end - it.start).toFixed(1) + ' dtk')),
+    h('div', { className: 'strip', ref }, fr.length ? fr.map((s, i) => h('img', { key: i, src: s, alt: '' })) : [0, 1, 2, 3, 4, 5, 6, 7].map((i) => h('span', { key: i, style: { background: TINT[i % 4], opacity: 0.5 } })),
+      h('div', { className: 'sh', style: { left: 0, width: sf + '%' } }), h('div', { className: 'sh', style: { right: 0, width: 100 - ef + '%' } }),
+      h('div', { className: 'sel', style: { left: sf + '%', width: ef - sf + '%' } }),
+      ['a', 'b'].map((k) => h('div', { key: k, className: 'hh', 'data-k': k, style: { left: (k === 'a' ? sf : ef) + '%' }, onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up }))),
+    h('div', { className: 'mut small', style: { marginTop: 8 } }, 'Visual maksimal ' + MAXV + ' detik. Geser ujung kiri dan kanan.'));
+}
+
+function Editor(a) {
+  const it = a.items[a.cur], [tool, setTool] = useState('crop'), [ratio, setRatio] = useState('Bebas'), sref = useRef(null);
+  if (!it) return h('div', { className: 'screen dark' });
+  const V = it.kind === 'video', gif = it.file.type === 'image/gif';
+  const tools = [['crop', 'Crop', 'crop']].concat(V && !gif ? [['dur', 'Durasi', 'clock']] : [], [['snd', 'Suara', 'vol'], ['del', 'Hapus', 'trash']]);
+  const applyRatio = (name, r) => {
+    setRatio(name);
+    if (!r) { a.upd(it.id, { crop: null }); return; }
+    const b = sref.current.getBoundingClientRect(), A = b.width / b.height; let w, hh;
+    if (r >= A) { w = 1; hh = A / r; } else { hh = 1; w = r / A; }
+    a.upd(it.id, { crop: { x: (1 - w) / 2, y: (1 - hh) / 2, w, h: hh } });
+  };
+  const modes = V && !gif ? [['video', 'Suara asli'], ['file', 'Audio .mp3'], ['none', 'Tanpa suara']] : [['none', 'Tanpa suara'], ['file', 'Audio .mp3']];
+  let panel;
+  if (tool === 'crop') panel = h('div', { className: 'row', style: { gap: 8 } }, [['Bebas', null], ['1:1', 1], ['4:5', 0.8], ['16:9', 16 / 9]].map(([n, r]) => h('button', { key: n, className: 'chip' + (ratio === n ? ' on' : ''), onClick: () => applyRatio(n, r) }, n)));
+  else if (tool === 'dur' && V) panel = h(Filmstrip, { it, onRange: (r) => a.upd(it.id, r) });
+  else panel = h('div', null,
+    h('div', { className: 'seg' }, modes.map(([k, l]) => h('button', { key: k, className: it.audioMode === k ? 'on' : '', onClick: () => a.upd(it.id, { audioMode: k }) }, l))),
+    it.audioMode === 'file' ? h('label', { className: 'btn sec', style: { marginTop: 10, height: 48 } }, it.audio ? it.audio.name : 'Pilih file .mp3',
+      h('input', { type: 'file', accept: 'audio/*,.mp3', hidden: true, onChange: (e) => { const f = e.target.files[0]; if (f) a.upd(it.id, { audio: f, audioMode: 'file' }); } })) : null,
+    h('div', { className: 'mut small', style: { marginTop: 8 } }, it.audioMode === 'file' ? 'Audio dipakai maksimal 10 detik pertama.' : it.audioMode === 'video' ? 'Memakai suara dari video ini.' : 'Terkirim sebagai stiker biasa.'));
+  return h('div', { className: 'screen dark' },
+    Top({ t: 'Stiker ' + (a.cur + 1) + ' dari ' + a.items.length, s: V ? (gif ? 'GIF' : 'Video · ' + (it.end - it.start).toFixed(1) + ' dtk') : 'Foto', onBack: a.back, right: h('button', { className: 'link', style: { color: 'var(--g)' }, onClick: a.finishEdit }, 'Selesai') }),
+    a.items.length > 1 ? h('div', { className: 'mini' }, a.items.map((x, i) => h('button', { key: x.id, className: i === a.cur ? 'on' : '', 'aria-label': 'Stiker ' + (i + 1), onClick: () => a.setCur(i) }, h(CropView, { it: x, box: 38 })))) : null,
+    h(Stage, { key: it.id, it, sref, onCrop: (c) => a.upd(it.id, { crop: c }) }),
+    h('div', { className: 'panel' }, panel),
+    h('div', { className: 'tools' }, tools.map(([k, l, i]) => h('button', { key: k, className: tool === k ? 'on' : '', onClick: () => (k === 'del' ? a.remove(it.id) : setTool(k)) }, Ic(i, 24), l))));
+}
+
+/* ---------- pratinjau & tujuan ---------- */
+function Sheet(a) {
+  const q = a.q.trim().toLowerCase(), digits = q.replace(/\D/g, ''), n = a.items.filter((i) => i.selected).length;
+  const list = (a.chats || []).filter((c) => (a.tab === 'all' || c.type === (a.tab === 'group' ? 'group' : 'chat')) && (!q || c.name.toLowerCase().includes(q) || c.id.includes(q)));
+  const manual = digits.length >= 8 && !(a.chats || []).some((c) => c.id.startsWith(digits));
+  const row = (id, name, sub, key) => h('button', { className: 'crow', key, onClick: () => a.setDest({ id, name }) },
+    h('div', { className: 'av', style: { background: tint(name) } }, initials(name)), h('div', { className: 'grow' }, h('div', { style: { fontWeight: 600 } }, name), h('div', { className: 'mut small' }, sub)),
+    h('div', { className: 'rd' + (a.dest && a.dest.id === id ? ' on' : '') }, a.dest && a.dest.id === id ? Ic('check', 16) : null));
+  return h('div', null, h('div', { className: 'ov', onClick: a.closeSheet }), h('div', { className: 'sheet' }, h('div', { className: 'grab' }),
+    h('h2', { style: { fontSize: 22 } }, 'Kirim ke'), h('div', { className: 'mut small', style: { margin: '2px 0 12px' } }, n + ' stiker · ' + (a.pack || 'tanpa nama')),
+    h('input', { className: 'field', style: { borderRadius: 26, marginBottom: 10 }, placeholder: 'Cari chat atau grup, atau ketik nomor', value: a.q, onChange: (e) => a.setQ(e.target.value), 'aria-label': 'Cari' }),
+    h('div', { className: 'row', style: { gap: 8, marginBottom: 6 } }, [['all', 'Semua'], ['group', 'Grup'], ['chat', 'Pribadi']].map(([k, l]) => h('button', { key: k, className: 'chip' + (a.tab === k ? ' on' : ''), style: { height: 40 }, onClick: () => a.setTab(k) }, l))),
+    h('div', { style: { flex: 1, overflowY: 'auto', overscrollBehavior: 'contain' } },
+      a.chats === null ? h('div', { className: 'mut', style: { padding: 16 } }, 'Memuat chat…') : null,
+      manual ? row(digits + '@s.whatsapp.net', '+' + digits, 'Kirim ke nomor ini (harus punya WhatsApp)', 'manual') : null,
+      list.slice(0, 80).map((c) => row(c.id, c.name, c.type === 'group' ? 'Grup' : 'Chat pribadi', c.id)),
+      a.chats && !list.length && !manual ? h('div', { className: 'mut', style: { padding: 16 } }, 'Tidak ada yang cocok. Ketik nomor lengkap dengan kode negara.') : null),
+    Btn({ onClick: a.runSend, disabled: !a.dest || !n, children: a.dest ? 'Kirim ' + n + ' stiker ke ' + a.dest.name : 'Pilih tujuan' })));
+}
+
+function Preview(a) {
+  const sel = a.items.filter((i) => i.selected), f = a.items[a.focus] || sel[0] || a.items[0];
+  if (!f) return h('div', { className: 'screen' });
+  const snd = f.audioMode !== 'none', dur = f.kind === 'video' && f.dur ? Math.min(MAXV, f.end - f.start) : 0;
+  return h('div', { className: 'screen' },
+    Top({ t: 'Pratinjau', s: (a.pack || 'Paket tanpa nama') + ' · ' + (a.author || '-'), onBack: a.back, right: h('b', { style: { fontSize: 13, color: 'var(--gd)' } }, sel.length + ' dipilih') }),
+    h('div', { className: 'scroll' },
+      h('div', { className: 'cb' }, h(CropView, { it: f, box: 160, r: 24 }), h('div', { className: 'badge', style: { background: '#0A1F12' } }, Ic('vol', 16), (dur ? dur.toFixed(0) + ' dtk · ' : '') + (snd ? 'bersuara' : 'tanpa suara'))),
+      h('div', { className: 'cap' }, 'Begini tampilannya di chat'),
+      h('div', { className: 'bub' }, h('div', { className: 'in' }, 'Kirim stikernya dong'), h('div', { className: 'out' }, h(CropView, { it: f, box: 96, r: 14 }))),
+      h('div', { className: 'cap' }, 'Detail paket'),
+      h('div', { className: 'card' },
+        h('label', { className: 'lbl', htmlFor: 'pk' }, 'Nama paket'), h('input', { id: 'pk', className: 'field', maxLength: 40, value: a.pack, onChange: (e) => a.setPack(e.target.value) }),
+        h('label', { className: 'lbl', htmlFor: 'au' }, 'Nama pembuat'), h('input', { id: 'au', className: 'field', style: { marginBottom: 0 }, maxLength: 40, value: a.author, onChange: (e) => a.setAuthor(e.target.value) })),
+      h('div', { className: 'cap' }, 'Stiker'),
+      h('div', { className: 'row', style: { gap: 12, overflowX: 'auto', padding: '6px 6px 10px' } },
+        a.items.map((it, i) => h('div', { key: it.id, style: { position: 'relative', flex: 'none' } },
+          h('button', { className: 'th' + (it === f ? ' on' : ''), 'aria-label': 'Lihat stiker ' + (i + 1), onClick: () => a.setFocus(i) }, h(CropView, { it, box: 66, r: 14 })),
+          h('button', { className: 'chk' + (it.selected ? ' on' : ''), 'aria-label': it.selected ? 'Batal pilih' : 'Pilih', onClick: () => a.upd(it.id, { selected: !it.selected }) }, it.selected ? Ic('check', 14) : null))),
+        h('button', { className: 'th', 'aria-label': 'Tambah file', onClick: a.start, style: { background: 'var(--chip)', borderRadius: 18, color: 'var(--ink)', display: 'flex', alignItems: 'center', justifyContent: 'center' } }, Ic('plus', 24))),
+      Btn({ k: 'sec', onClick: () => { a.setCur(a.items.indexOf(f)); a.go('editor'); }, children: 'Edit crop & suara stiker ini' })),
+    h('div', { className: 'foot' }, Btn({ onClick: a.openSheet, disabled: !sel.length, children: 'Pilih tujuan (' + sel.length + ')' })),
+    a.sheet ? Sheet(a) : null);
+}
+
+/* ---------- kirim ---------- */
+function Sending(a) {
+  const rows = a.send ? a.send.rows : [], fin = rows.filter((r) => ['ok', 'err', 'skip'].includes(r.st)).length, total = rows.length || 1, C = 2 * Math.PI * 72;
+  const icon = (r) => (r.st === 'ok' ? h('div', { className: 'ok' }, Ic('check', 16)) : r.st === 'err' ? h('div', { className: 'er' }, '!') : r.st === 'run' ? h('div', { className: 'sp' }) : h('div', { className: 'wt' }));
+  const txt = { wait: 'Menunggu', run: 'Memproses & mengirim…', ok: 'Terkirim', err: 'Gagal', skip: 'Dibatalkan' };
+  return h('div', { className: 'screen' }, h('div', { className: 'scroll', style: { paddingTop: 36, textAlign: 'center' } },
+    h('div', { style: { position: 'relative', width: 170, height: 170, margin: '0 auto' } },
+      h('svg', { width: 170, height: 170, viewBox: '0 0 170 170', style: { transform: 'rotate(-90deg)' }, 'aria-hidden': true }, h('circle', { cx: 85, cy: 85, r: 72, fill: 'none', stroke: 'var(--ln)', strokeWidth: 12 }), h('circle', { cx: 85, cy: 85, r: 72, fill: 'none', stroke: 'var(--gd)', strokeWidth: 12, strokeLinecap: 'round', strokeDasharray: (C * fin) / total + ' ' + C, style: { transition: 'stroke-dasharray .4s' } })),
+      h('div', { style: { position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' } }, h('div', { className: 'sora', style: { fontSize: 40 } }, fin + '/' + rows.length), h('div', { className: 'mut small' }, 'stiker'))),
+    h('h2', { style: { fontSize: 22, marginTop: 20 } }, 'Mengirim…'), h('div', { className: 'mut', style: { marginTop: 4 } }, 'Ke ' + (a.dest ? a.dest.name : '')),
+    h('div', { style: { textAlign: 'left', marginTop: 28 } }, rows.map((r, i) => h('div', { className: 'srow', key: i }, icon(r), h('div', { className: 'grow' }, h('div', { style: { fontWeight: 600 } }, 'Stiker ' + (i + 1) + ' · ' + (r.kind === 'video' ? 'Video' : 'Foto')), h('div', { className: 'mut small' }, r.st === 'err' ? r.msg : txt[r.st])))))),
+    h('div', { className: 'foot', style: { textAlign: 'center' } }, h('div', { className: 'mut small' }, 'Biarkan aplikasi terbuka sampai selesai'), Btn({ k: 'sec', onClick: a.cancelSend, children: 'Batalkan sisa' })));
+}
+
+function Done(a) {
+  const rows = a.send ? a.send.rows : [], ok = rows.filter((r) => r.st === 'ok'), bad = rows.filter((r) => r.st === 'err'), snd = ok.filter((r) => r.sound).length;
+  const title = bad.length ? (ok.length ? 'Selesai sebagian' : 'Gagal terkirim') : 'Terkirim';
+  return h('div', { className: 'screen' }, h('div', { className: 'scroll', style: { display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 40 } },
+    h('div', { className: 'big', style: bad.length && !ok.length ? { background: '#C62828', color: '#fff' } : null }, bad.length && !ok.length ? h('span', { className: 'sora', style: { fontSize: 56 } }, '!') : Ic('check', 60)),
+    h('h1', { style: { fontSize: 32, margin: '24px 0 8px' } }, title), h('div', { className: 'mut', style: { textAlign: 'center' } }, ok.length + ' stiker sampai di ' + (a.dest ? a.dest.name : '')),
+    h('div', { className: 'card', style: { width: '100%', marginTop: 24 } },
+      h('div', { className: 'sr' }, h('span', { className: 'mut' }, 'Paket'), h('b', null, a.pack + ' · ' + a.author)),
+      h('div', { className: 'sr' }, h('span', { className: 'mut' }, 'Jenis'), h('b', null, snd + ' bersuara · ' + (ok.length - snd) + ' biasa'))),
+    bad.length ? h('div', { className: 'warnc', style: { width: '100%' } }, h('b', null, bad.length + ' gagal. '), bad.slice(0, 3).map((r, i) => h('div', { key: i, style: { marginTop: 6, wordBreak: 'break-word' } }, r.msg))) : null),
+    h('div', { className: 'foot' }, Btn({ onClick: a.finish, children: 'Selesai' }), Btn({ k: 'sec', onClick: a.again, children: 'Kirim ke chat lain' })));
+}
+
+/* ---------- pengaturan, tentang, diagnostik ---------- */
+function Settings(a) {
+  const ok = a.link.state === 'connected', [arm, setArm] = useState(false), names = { auto: 'Otomatis', light: 'Terang', dark: 'Gelap' };
+  const row = (t, right, f) => h('button', { className: 'sr', key: t, onClick: f }, h('b', null, t), right);
+  const chevv = (v) => h('span', { className: 'row mut small', style: { gap: 6 } }, v, Ic('chev', 18));
+  return h('div', { className: 'screen' }, h('div', { className: 'scroll', style: { paddingTop: 16 } }, h('h1', { style: { fontSize: 30, marginBottom: 20 } }, 'Pengaturan'),
+    h('div', { className: 'card row', style: { gap: 14 } }, h('img', { src: '/logo.png', width: 48, height: 48, style: { borderRadius: 24 }, alt: '' }),
+      h('div', { className: 'grow' }, h('div', { style: { fontWeight: 600 } }, ok ? 'WhatsApp tertaut' : 'Belum tertaut'), h('div', { className: 'mut small' }, ok && a.link.me ? '+' + String(a.link.me).split(/[:@]/)[0] : 'Tautkan untuk mulai')),
+      ok ? h('button', { className: 'btn sec', style: { width: 'auto', height: 44, padding: '0 14px', fontSize: 13, borderRadius: 14 }, onClick: () => (arm ? a.logout() : setArm(true)) }, arm ? 'Yakin?' : 'Putuskan')
+        : h('button', { className: 'btn sec', style: { width: 'auto', height: 44, padding: '0 14px', fontSize: 13, borderRadius: 14 }, onClick: () => a.go('link') }, 'Tautkan')),
+    h('div', { className: 'cap' }, 'Tampilan'), h('div', { className: 'card', style: { padding: '0 18px' } },
+      row('Tema', chevv(names[a.theme]), a.cycleTheme),
+      h('div', { className: 'sr', key: 'h' }, h('b', null, 'Getar saat memilih'), h('button', { className: 'sw' + (a.haptic ? ' on' : ''), role: 'switch', 'aria-checked': a.haptic, 'aria-label': 'Getar saat memilih', onClick: a.toggleHaptic }, h('i')))),
+    h('div', { className: 'cap' }, 'Lanjutan'), h('div', { className: 'card', style: { padding: '0 18px' } },
+      row('Diagnostik', chevv('Tes ffmpeg & log'), () => a.go('diag')), row('Risiko akun', chevv('Baca'), () => a.go('risk')), row('Tentang', chevv('Versi ' + VERSION), () => a.go('about')))),
+    Nav({ on: 2, a }));
+}
+
+function About(a) {
+  const lib = (n, l) => h('div', { className: 'sr', key: n, style: { minHeight: 44 } }, h('b', null, n), h('span', { className: 'mut small' }, l));
+  const lk = (i, t, v, href) => h('a', { className: 'lrow', key: t, href, rel: 'noopener' }, h('div', { className: 'ico' }, Ic(i, 20)), h('div', { className: 'grow' }, h('div', { style: { fontWeight: 600 } }, t), h('div', { className: 'mut small' }, v)), Ic('chev', 18));
+  return h('div', { className: 'screen' }, Top({ t: 'Tentang', s: 'StikerCuy', onBack: a.back }), h('div', { className: 'scroll' },
+    h('div', { className: 'col', style: { alignItems: 'center', padding: '12px 0 8px', textAlign: 'center' } }, h('img', { src: '/logo.png', className: 'logo', style: { width: 96, height: 96, borderRadius: 28 }, alt: '' }),
+      h('h1', { style: { fontSize: 26, marginTop: 16 } }, 'StikerCuy'), h('div', { className: 'pill', style: { marginTop: 8 } }, 'Versi ' + VERSION + ' · build 1'),
+      h('div', { className: 'mut', style: { marginTop: 14, maxWidth: 300 } }, 'Buat stiker bersuara dan kirim langsung ke chat atau grup WhatsApp pilihanmu.')),
+    h('div', { className: 'cap' }, 'Tentang aplikasi'), h('div', { className: 'card', style: { fontSize: 14, lineHeight: '22px' } }, 'StikerCuy mengubah foto, video, dan audio menjadi stiker, lalu mengirimnya langsung ke chat atau grup yang kamu pilih, tanpa perlu membuat paket stiker. Semua diproses di HP kamu, dan file dihapus setelah terkirim.'),
+    h('div', { className: 'cap' }, 'Dibuat oleh'), h('div', { className: 'card' },
+      h('div', { className: 'row', style: { gap: 14, paddingBottom: 12 } }, h('img', { src: '/ian-studio.jpg', className: 'ian', style: { width: 64, height: 64, borderRadius: 20 }, alt: 'Logo ' + TEAM }), h('div', null, h('div', { className: 'sora', style: { fontSize: 17 } }, TEAM), h('div', { className: 'mut small' }, 'Pembuat & pengembang'))),
+      lk('link', 'TikTok', '@ian_officialian', 'https://www.tiktok.com/@ian_officialian'), lk('link', 'GitHub', 'Roichan-cloud', 'https://github.com/Roichan-cloud'),
+      lk('send', 'Saluran WhatsApp', 'Ikuti kabar dan pembaruan', 'https://whatsapp.com/channel/0029VbD7gCb11ulO7nHLOy11')),
+    h('div', { className: 'cap' }, 'Bantuan'), h('div', { className: 'card', style: { padding: '0 18px' } }, h('button', { className: 'sr', onClick: () => a.go('risk') }, h('b', null, 'Risiko akun'), Ic('chev', 18))),
+    h('div', { className: 'cap' }, 'Dibangun dengan'), h('div', { className: 'card', style: { padding: '0 18px' } }, lib('FFmpeg', 'LGPL 2.1+'), lib('libwebp', 'BSD'), lib('Opus', 'BSD'), lib('Baileys', 'MIT'), lib('Capacitor', 'MIT'), lib('nodejs-mobile', 'MIT'), lib('React', 'MIT')),
+    h('div', { className: 'mut', style: { fontSize: 12, textAlign: 'center', marginTop: 22, lineHeight: '18px' } }, 'StikerCuy tidak berafiliasi dengan, didukung, atau disponsori oleh WhatsApp atau Meta. WhatsApp adalah merek dagang Meta Platforms, Inc.'),
+    h('div', { style: { fontWeight: 600, fontSize: 12, textAlign: 'center', margin: '14px 0 8px' } }, '© 2026 ' + TEAM)));
+}
+
+function Diag(a) {
+  const [txt, setTxt] = useState(''), [busy, setBusy] = useState(false);
+  const run = async (p) => { setBusy(true); setTxt('Memuat…'); try { setTxt((await api(p)).text); } catch (e) { setTxt('Gagal: ' + e.message); } setBusy(false); };
+  return h('div', { className: 'screen' }, Top({ t: 'Diagnostik', s: 'Untuk pengembang', onBack: a.back }), h('div', { className: 'scroll' },
+    h('div', { className: 'row', style: { gap: 10 } }, Btn({ k: 'dk', disabled: busy, onClick: () => run('/api/diag'), children: 'Tes ffmpeg' }), Btn({ k: 'sec', disabled: busy, onClick: () => run('/api/logtext'), children: 'Lihat log' })),
+    txt ? h('div', { className: 'pre' }, txt) : null));
+}
+
+/* ---------- aplikasi ---------- */
+const WelcomeScreen = (a) => Welcome({ again: a.screen === 'risk', onOk: a.screen === 'risk' ? a.back : a.welcomed });
+const SCREENS = { splash: Splash, welcome: WelcomeScreen, risk: WelcomeScreen, link: Link, home: Home, editor: Editor, preview: Preview, sending: Sending, done: Done, settings: Settings, about: About, diag: Diag };
+
+const loadMeta = (url, isV) => new Promise((res) => {
+  const bad = { nw: 1, nh: 1, dur: 0 }, t = setTimeout(() => res(bad), 8000);
+  if (isV) {
+    const v = document.createElement('video'); v.preload = 'metadata'; v.muted = true;
+    v.onloadedmetadata = () => { clearTimeout(t); res({ nw: v.videoWidth || 1, nh: v.videoHeight || 1, dur: isFinite(v.duration) ? v.duration : 0 }); };
+    v.onerror = () => { clearTimeout(t); res(bad); }; v.src = url;
+  } else {
+    const i = new Image(); i.onload = () => { clearTimeout(t); res({ nw: i.naturalWidth || 1, nh: i.naturalHeight || 1, dur: 0 }); };
+    i.onerror = () => { clearTimeout(t); res(bad); }; i.src = url;
+  }
+});
+
+function App() {
+  const [screen, setScreen] = useState('splash'), [link, setLink] = useState({ state: 'idle' }), [linkOk, setLinkOk] = useState(false);
+  const [items, setItems] = useState([]), [cur, setCur] = useState(0), [focus, setFocus] = useState(0);
+  const [pack, setPackS] = useState(LS.get('pack')), [author, setAuthorS] = useState(LS.get('author'));
+  const [theme, setTheme] = useState(LS.get('theme', 'auto')), [haptic, setHaptic] = useState(LS.get('haptic', '1') === '1');
+  const [packs, setPacks] = useState(() => { try { return JSON.parse(LS.get('packs', '[]')); } catch { return []; } });
+  const [sheet, setSheet] = useState(false), [chats, setChats] = useState(null), [q, setQ] = useState(''), [tab, setTab] = useState('all'), [dest, setDest] = useState(null);
+  const [send, setSend] = useState(null), [toastMsg, setToastMsg] = useState('');
+  const itemsRef = useRef(items), screenRef = useRef(screen), seq = useRef(0), fileRef = useRef(null), tt = useRef(0), sendRef = useRef({ running: false, cancel: false });
+  itemsRef.current = items; screenRef.current = screen;
+
+  const toast = (m) => { setToastMsg(m); clearTimeout(tt.current); tt.current = setTimeout(() => setToastMsg(''), 3400); };
+  const vib = () => { if (haptic && navigator.vibrate) { try { navigator.vibrate(12); } catch { /* abaikan */ } } };
+  const go = (s, replace) => { try { history[replace ? 'replaceState' : 'pushState']({ s }, ''); } catch { /* abaikan */ } setScreen(s); };
+  const back = () => { const s = screenRef.current; history.back(); setTimeout(() => { if (screenRef.current === s) go('home', true); }, 250); };
+  const closeSheet = () => history.back();
+  const setPack = (v) => { setPackS(v); LS.set('pack', v); };
+  const setAuthor = (v) => { setAuthorS(v); LS.set('author', v); };
+  const upd = (id, patch) => { if ('selected' in patch) vib(); setItems((p) => p.map((i) => (i.id === id ? { ...i, ...patch } : i))); };
+  const remove = (id) => {
+    const it = itemsRef.current.find((i) => i.id === id); if (it) URL.revokeObjectURL(it.url);
+    const rest = itemsRef.current.filter((i) => i.id !== id); setItems(rest); setCur((c) => clamp(c, 0, Math.max(0, rest.length - 1))); setFocus(0);
+    if (!rest.length) go('home', true);
+  };
+  const addFiles = async (fs) => {
+    const out = [];
+    for (const f of fs) {
+      if (f.size > MAXMB * 1048576) { toast(f.name + ' lebih dari ' + MAXMB + ' MB.'); continue; }
+      const gif = f.type === 'image/gif', vid = f.type.startsWith('video/') || gif;
+      if (!vid && !f.type.startsWith('image/')) continue;
+      const url = URL.createObjectURL(f), m = await loadMeta(url, f.type.startsWith('video/'));
+      out.push({ id: ++seq.current, file: f, kind: vid ? 'video' : 'image', url, nw: m.nw, nh: m.nh, dur: m.dur, start: 0, end: Math.min(m.dur, MAXV), crop: null, audioMode: vid && !gif ? 'video' : 'none', audio: null, selected: true });
+    }
+    if (!out.length) return;
+    const first = itemsRef.current.length; setItems((p) => [...p, ...out]); setCur(first); setFocus(first);
+    if (screenRef.current === 'home') go('editor');
+  };
+  const start = () => { if (link.state !== 'connected') { go('link'); return; } if (fileRef.current) fileRef.current.click(); };
+  const loadChats = async () => { try { setChats((await api('/api/chats')).chats); } catch (e) { setChats([]); toast(e.message); } };
+  const openSheet = () => {
+    const sel = items.filter((i) => i.selected);
+    if (!sel.length) return toast('Pilih minimal satu stiker.');
+    if (!pack.trim() || !author.trim()) return toast('Isi nama paket dan nama pembuat dulu.');
+    const bad = sel.find((i) => i.audioMode === 'file' && !i.audio);
+    if (bad) { setCur(items.indexOf(bad)); go('editor'); return toast('Pilih file .mp3 untuk stiker ini atau matikan suaranya.'); }
+    history.pushState({ s: 'preview', sheet: 1 }, ''); setSheet(true); loadChats(); return undefined;
+  };
+  const runSend = async () => {
+    const sel = itemsRef.current.filter((i) => i.selected);
+    if (!sel.length || !dest) return;
+    const rows = sel.map((i) => ({ kind: i.kind, st: 'wait', msg: '', sound: false })), push = () => setSend({ rows: rows.map((r) => ({ ...r })) });
+    sendRef.current = { running: true, cancel: false }; setSheet(false); push(); go('sending', true);
+    for (let n = 0; n < sel.length; n++) {
+      if (sendRef.current.cancel) { for (let k = n; k < rows.length; k++) rows[k].st = 'skip'; break; }
+      const it = sel[n], r = rows[n]; r.st = 'run'; push();
+      try {
+        const fd = new FormData();
+        fd.append('to', dest.id); fd.append('pack', pack); fd.append('author', author); fd.append('kind', it.kind); fd.append('audioMode', it.audioMode);
+        fd.append('visual', it.file, it.file.name); if (it.audioMode === 'file') fd.append('audio', it.audio, it.audio.name);
+        if (it.crop) fd.append('crop', JSON.stringify(it.crop));
+        if (it.kind === 'video' && it.dur && it.file.type !== 'image/gif' && (it.start > 0.05 || it.end < it.dur - 0.05)) { fd.append('start', String(it.start)); fd.append('end', String(it.end)); }
+        const j = await api('/api/send', { method: 'POST', body: fd });
+        r.st = 'ok'; r.sound = !!j.sound; r.msg = [j.warning, ...(j.notes || [])].filter(Boolean).join(' · ');
+      } catch (e) { r.st = 'err'; r.msg = e.message + (e.detail ? ' — ' + e.detail : ''); }
+      push(); if (n < sel.length - 1 && !sendRef.current.cancel) await sleep(1500 + Math.random() * 1500);
+    }
+    sendRef.current.running = false; push();
+    const ok = rows.filter((r) => r.st === 'ok');
+    if (ok.length) { const np = [{ name: pack, author, count: ok.length, sound: ok.filter((r) => r.sound).length, dest: dest.name, at: Date.now() }, ...packs].slice(0, 12); setPacks(np); LS.set('packs', JSON.stringify(np)); }
+    vib(); go('done', true);
+  };
+  const finish = () => { itemsRef.current.forEach((i) => URL.revokeObjectURL(i.url)); setItems([]); setCur(0); setFocus(0); setDest(null); setSend(null); go('home', true); };
+  const welcomed = () => { LS.set('welcomed', '1'); go(link.state === 'connected' ? 'home' : 'link', true); };
+
+  useEffect(() => {
+    try { history.replaceState({ s: 'splash' }, ''); } catch { /* abaikan */ }
+    const on = (e) => {
+      if (sendRef.current.running) { history.pushState({ s: 'sending' }, ''); return; }
+      let s = (e.state && e.state.s) || 'home';
+      if (s === 'splash' || s === 'sending' || s === 'done') s = 'home';
+      if ((s === 'editor' || s === 'preview') && !itemsRef.current.length) s = 'home';
+      setSheet(!!(e.state && e.state.sheet) && s === 'preview'); setScreen(s);
+    };
+    window.addEventListener('popstate', on); return () => window.removeEventListener('popstate', on);
+  }, []);
+  useEffect(() => {
+    let dead = false;
+    const tick = async () => { try { const s = await api('/api/status'); if (!dead) { setLink(s); setLinkOk(true); } } catch { /* server belum siap */ } if (!dead) setTimeout(tick, 1500); };
+    tick(); return () => { dead = true; };
+  }, []);
+  useEffect(() => {
+    if (screen !== 'splash' || !linkOk) return undefined;
+    const t = setTimeout(() => go(LS.get('welcomed') ? 'home' : 'welcome', true), 900); return () => clearTimeout(t);
+  }, [screen, linkOk]);
+  useEffect(() => { if (screen === 'link' && link.state === 'connected') go('home', true); }, [screen, link.state]);
+  useEffect(() => {
+    const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    const ap = () => document.documentElement.setAttribute('data-theme', theme === 'dark' || (theme === 'auto' && mq && mq.matches) ? 'dark' : 'light');
+    ap(); if (mq && mq.addEventListener) mq.addEventListener('change', ap); return () => { if (mq && mq.removeEventListener) mq.removeEventListener('change', ap); };
+  }, [theme]);
+
+  const a = {
+    screen, go, back, link, items, cur, setCur, focus, setFocus, upd, remove, start, finishEdit: () => { setFocus(cur); go('preview'); },
+    pack, setPack, author, setAuthor, packs, theme, cycleTheme: () => { const n = { auto: 'light', light: 'dark', dark: 'auto' }[theme]; setTheme(n); LS.set('theme', n); },
+    haptic, toggleHaptic: () => { setHaptic(!haptic); LS.set('haptic', haptic ? '0' : '1'); }, sheet, openSheet, closeSheet, chats, q, setQ, tab, setTab, dest, setDest,
+    runSend, send, cancelSend: () => { sendRef.current.cancel = true; }, finish, again: () => { setDest(null); setSend(null); go('preview', true); },
+    logout: async () => { try { await api('/api/logout', { method: 'POST' }); setChats(null); } catch (e) { toast(e.message); } }, welcomed,
+  };
+  const Comp = SCREENS[screen] || Home;
+  return h('div', { style: { position: 'absolute', inset: 0 } }, h(Comp, Object.assign({ key: screen }, a)),
+    h('input', { type: 'file', multiple: true, accept: 'image/*,video/*', hidden: true, ref: fileRef, onChange: (e) => { const fs = [...e.target.files]; e.target.value = ''; addFiles(fs); } }),
+    toastMsg ? h('div', { className: 'toast', role: 'status' }, toastMsg) : null);
+}
+
+if (window.__SC_TEST) { window.__SC_TEST.exp = { Splash, WelcomeScreen, Link, Home, Editor, Preview, Sheet, Sending, Done, Settings, About, Diag, CropView, Filmstrip, Stage, App }; return; }
+ReactDOM.createRoot(root).render(h(App));
+})();

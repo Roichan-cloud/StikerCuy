@@ -16,6 +16,9 @@ echo "Plugin $PLUGIN_VER meminta @capacitor/core $PEER"
 npm install --no-audit --no-fund --save "@capacitor/core@$PEER" "@capacitor/android@$PEER" "@capacitor/cli@$PEER"
 npm ls @capacitor/core @capacitor/android @capacitor/cli @capawesome/capacitor-nodejs || true
 
+echo "== UI (React + font) =="
+bash "$ROOT/scripts/prepare-ui.sh"
+
 echo "== Proyek Node.js =="
 rm -rf www/nodejs && mkdir -p www/nodejs
 cp -r "$ROOT/nodejs/." www/nodejs/

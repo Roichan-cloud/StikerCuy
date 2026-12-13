@@ -1,0 +1,11 @@
+{
+  "name": "stikercuy-ui-vendor",
+  "private": true,
+  "description": "Hanya untuk mengambil React (UMD) dan font saat build. Tidak ada langkah bundler.",
+  "dependencies": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "@fontsource/sora": "^5.0.0",
+    "@fontsource/inter": "^5.0.0"
+  }
+}

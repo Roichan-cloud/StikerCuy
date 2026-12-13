@@ -19,6 +19,10 @@ Kalau ada `GAGAL` atau layar berhenti di "Gagal memulai", kirim screenshot-nya (
 ## Logo & nama
 `logo.png` (root) adalah logo asli. Ikon aplikasi (adaptive icon) dibuat dari logo itu di `app/resources/android-res/` dan dipasang otomatis saat build. Nama aplikasi: **StikerCuy** (`app/capacitor.config.json`).
 
+## UI baru
+UI ditulis dengan React (UMD, tanpa bundler) di `nodejs/public/app.js` + `app.css`. Saat build, `scripts/prepare-ui.sh` menyalin React dan font (Sora, Inter) dari npm ke `nodejs/public/vendor` dan `fonts`. Jika file font tidak ditemukan, aplikasi memakai font sistem.
+`branding/ian-studio-localize.jpg` adalah gambar asli tim; versi 512px dipakai aplikasi di `nodejs/public/ian-studio.jpg`.
+
 ## Struktur
 - `nodejs/` server + UI web (sama seperti versi Termux) dan `mobile.js` sebagai titik masuk.
 - `app/` proyek Capacitor; `app/native/` kode Java (layanan ffmpeg).
