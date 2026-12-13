@@ -79,6 +79,10 @@ const buf = (f) => fs.readFileSync(f);
     assert.ok((await fetch(`${base}/`)).headers.get('content-type').includes('text/html'));
     { const l = await fetch(`${base}/logo.png`); assert.strictEqual(l.headers.get('content-type'), 'image/png'); assert.ok((await l.arrayBuffer()).byteLength > 1000); console.log('OK  logo.png disajikan'); }
 
+    assert.ok((await (await fetch(`${base}/log`)).text()).includes('Log terbaru')); console.log('OK  halaman /log');
+    { const bad = path.join(dir, 'bad.mp4'); fs.writeFileSync(bad, Buffer.from('bukan video')); const x = await post({ ...common, kind: 'video', audioMode: 'none' }, { visual: bad });
+      assert.strictEqual(x.code, 500); assert.ok(x.body.detail && x.body.detail.length > 5, 'detail error harus ada'); console.log('OK  error asli ikut dikirim ke UI:', x.body.detail.split('\n')[0].slice(0, 60)); }
+
     let r = await post({ ...common, kind: 'image', audioMode: 'file' }, { visual: IMG, audio: AUD });
     assert.strictEqual(r.code, 200, JSON.stringify(r.body)); assert.strictEqual(r.body.sound, true);
     assert.strictEqual(log.filter((x) => x.t === 'relay').length, 1); console.log('OK  foto + .mp3 → stiker bersuara terkirim');

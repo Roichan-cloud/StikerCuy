@@ -7,7 +7,7 @@ h1{font-size:26px;margin:0 0 8px}pre{background:#fff;border:1px solid #D9DED9;bo
 button{width:100%;height:52px;border-radius:14px;font:600 16px system-ui;margin-top:10px;border:1px solid #BCC5BF;background:#fff;color:#14201A}button.p{background:#0F5C45;border:0;color:#fff}button:disabled{opacity:.45}
 </style></head><body><main>
 <img src="logo.png" width="72" height="72" alt="" style="border-radius:18px;display:block;margin:8px 0 12px"><h1>StikerCuy</h1><p id="st">Menyiapkan…</p><pre id="log"></pre>
-<button class="p" id="open" disabled>Buka aplikasi</button><button id="diag" disabled>Tes ffmpeg</button>
+<button class="p" id="open" disabled>Buka aplikasi</button><button id="diag" disabled>Tes ffmpeg</button><button id="logb" disabled>Lihat log</button>
 </main><script>
 const $=s=>document.querySelector(s),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const log=m=>{$('#log').textContent+=m+'\n'};
@@ -31,10 +31,11 @@ const fmt=e=>(e&&(e.message||e.errorMessage))||JSON.stringify(e);
     log('Layanan ffmpeg: port '+info.port+'\nFolder biner: '+info.binDir);
     try{await call('Nodejs','start',{env:{FFMPEG_PORT:String(info.port),FFMPEG_TOKEN:info.token,PORT:'3000'}});log('Node.js dimulai')}
     catch(e){log('Node.js start: '+fmt(e)+' (diabaikan jika sudah berjalan)')}
-    for(let i=0;i<90;i++){if(await ready()){$('#st').textContent='Siap.';log('Server siap');$('#open').disabled=$('#diag').disabled=false;return}await sleep(1000)}
+    for(let i=0;i<90;i++){if(await ready()){$('#st').textContent='Siap.';log('Server siap');$('#open').disabled=$('#diag').disabled=$('#logb').disabled=false;return}await sleep(1000)}
     throw new Error('Server Node tidak menjawab setelah 90 detik')
   }catch(e){$('#st').textContent='Gagal memulai';log('ERROR: '+fmt(e))}
 })();
 $('#open').onclick=()=>location.href=BASE+'/';
+$('#logb').onclick=()=>location.href=BASE+'/log';
 $('#diag').onclick=()=>location.href=BASE+'/diag';
 </script></body></html>

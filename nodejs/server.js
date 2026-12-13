@@ -1,4 +1,5 @@
 'use strict';
+require('./lib/logbuf').install();
 require('./lib/quiet').install();
 const http = require('node:http');
 const fs = require('node:fs');
@@ -79,10 +80,14 @@ function createApp({ session, queue }) {
         res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' });
         return res.end(fs.readFileSync(path.join(__dirname, 'public', 'logo.png')));
       }
+      if (req.method === 'GET' && pathname === '/log') {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        return res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Log</title><body style="font:12px monospace;padding:16px;background:#F6F7F5"><h3>Log terbaru</h3><p><a href="/log">Muat ulang</a> · <a href="/">Buka aplikasi</a> · <a href="/diag">Tes ffmpeg</a></p><pre style="white-space:pre-wrap;word-break:break-word">${require('./lib/logbuf').text().replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>`);
+      }
       if (req.method === 'GET' && pathname === '/diag') {
         const text = await require('./lib/diag').diag();
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-        return res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tes ffmpeg</title><body style="font:14px monospace;padding:16px;background:#F6F7F5"><h3>Tes ffmpeg</h3><pre style="white-space:pre-wrap">${text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre><p><a href="/">Buka aplikasi</a></p>`);
+        return res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tes ffmpeg</title><body style="font:14px monospace;padding:16px;background:#F6F7F5"><h3>Tes ffmpeg</h3><pre style="white-space:pre-wrap">${text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre><p><a href="/">Buka aplikasi</a> · <a href="/log">Lihat log</a></p>`);
       }
       if (!pathname.startsWith('/api/')) return json(res, 404, { error: 'Tidak ditemukan.' });
       if (req.method === 'POST' && req.headers['x-requested-with'] !== 'sticker-ui') return json(res, 403, { error: 'Ditolak.' });
@@ -141,7 +146,7 @@ function createApp({ session, queue }) {
       return json(res, 404, { error: 'Tidak ditemukan.' });
     } catch (err) {
       console.error('[api]', err);
-      return json(res, err instanceof UserError ? 400 : 500, { error: explain(err).replace(/^[^\p{L}\p{N}]+/u, '') });
+      return json(res, err instanceof UserError ? 400 : 500, { error: explain(err).replace(/^[^\p{L}\p{N}]+/u, ''), detail: err instanceof UserError ? undefined : String((err && err.message) || err).slice(0, 700) });
     }
   });
 }

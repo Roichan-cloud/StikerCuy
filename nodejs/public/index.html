@@ -31,7 +31,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms)),clamp=(n,a,b)=>Math.min(b,Math.
 const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||'';localStorage.setItem(k,v)}catch{return ''}};
 const S={step:1,method:'code',phone:ls('phone'),pack:ls('pack'),author:ls('author'),link:{state:'idle'},items:[],cur:0,chats:null,q:'',dest:null,send:null,seq:0};
 const MAXMB=64,MAXV=8;
-async function api(p,o={}){const r=await fetch(p,{...o,headers:{'X-Requested-With':'sticker-ui',...(o.headers||{})}});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Gagal ('+r.status+')');return j}
+async function api(p,o={}){const r=await fetch(p,{...o,headers:{'X-Requested-With':'sticker-ui',...(o.headers||{})}});const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error||'Gagal ('+r.status+')');e.detail=j.detail;throw e}return j}
 const head=(t,s)=>`<div class="brand"><img src="/logo.png" width="32" height="32" alt=""> StikerCuy</div>`+`<div class="step">Langkah ${S.step} dari 5</div><div class="bars">${[1,2,3,4,5].map(i=>`<i class="${i<=S.step?'on':''}"></i>`).join('')}</div><h1>${t}</h1><p class="sub">${s}</p>`;
 const foot=(next,dis,back)=>`<div class="sp"></div><div class="foot row">${back?'<button class="btn2" id="back" style="flex:1">Kembali</button>':''}<button class="btn" id="next" style="flex:2" ${dis?'disabled':''}>${next}</button></div>`;
 const media=(it,id='')=>it.file.type.startsWith('image/')&&it.kind==='image'||it.file.type==='image/gif'?`<img ${id} src="${it.url}" alt="">`:`<video ${id} src="${it.url}" muted playsinline preload="metadata"></video>`;
@@ -45,7 +45,7 @@ function v1(){const L=S.link,ok=L.state==='connected';let h=head('Tautkan WhatsA
   if(L.code)h+=`<div class="card center"><small>Masukkan kode ini di WhatsApp</small><div class="code">${esc(L.code)}</div><small>Perangkat tertaut › Tautkan perangkat › Tautkan dengan nomor telepon saja</small></div>`;
   if(L.qr)h+=`<div class="card center"><img src="${L.qr}" width="240" height="240" alt="Kode QR"><br><small>Perangkat tertaut › Tautkan perangkat, lalu pindai</small></div>`;
   if(L.message)h+=`<div class="warn err">${esc(L.message)}</div>`;
-  h+=`<div class="warn"><b>Penting:</b> ini memakai cara tidak resmi. Akun WhatsApp bisa dibatasi atau diblokir. Disarankan memakai nomor cadangan.</div>`}
+  h+=`<p class="mut" style="text-align:center"><a href="/diag">Tes ffmpeg</a> · <a href="/log">Lihat log</a></p><div class="warn"><b>Penting:</b> ini memakai cara tidak resmi. Akun WhatsApp bisa dibatasi atau diblokir. Disarankan memakai nomor cadangan.</div>`}
  return h+foot('Lanjut',!ok)}
 
 function v2(){let h=head('Buat paket stiker','Isi nama paket dan pembuat, lalu tambahkan foto atau video.');
@@ -110,7 +110,7 @@ async function sendAll(){const sel=S.items.filter(i=>i.selected);S.send=sel.map(
    if(it.crop)fd.append('crop',JSON.stringify(it.crop));
    if(it.kind=='video'&&it.dur&&(it.start>0.05||it.end<it.dur-0.05)){fd.append('start',it.start);fd.append('end',it.end)}
    const j=await api('/api/send',{method:'POST',body:fd});r.st='ok';r.msg=[j.warning||(j.sound?'Stiker bersuara':'Stiker biasa'),...(j.notes||[])].join(' · ')}
-  catch(e){r.st='err';r.msg=e.message}
+  catch(e){r.st='err';r.msg=e.message+(e.detail?' — '+e.detail:'')}
   render();if(n<sel.length-1)await sleep(1500+Math.random()*1500)}}
 
 /* ---- polling status ---- */
