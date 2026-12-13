@@ -61,7 +61,7 @@ function toJid(v) {
   const d = s.replace(/\D/g, '');
   return d.length >= 8 && d.length <= 15 ? `${d}@s.whatsapp.net` : null;
 }
-const clean = (v) => String(v || '').trim().slice(0, 40);
+const clean = (v) => String(v || '').replace(/\r\n?/g, '\n').trim(); // boleh kosong, tanpa batas karakter; baris baru dipertahankan
 
 function createApp({ session, queue }) {
   const { makeAndSend } = require('./lib/soundSticker');
@@ -127,7 +127,6 @@ function createApp({ session, queue }) {
         if (mode === 'file' && !(files.audio && files.audio.length)) return json(res, 400, { error: 'File audio (.mp3) belum dipilih.' });
         if (mode === 'video' && kind !== 'video') return json(res, 400, { error: 'Foto tidak punya suara bawaan. Pilih file audio.' });
         const names = { pack: clean(f.pack), author: clean(f.author) };
-        if (!names.pack || !names.author) return json(res, 400, { error: 'Nama paket dan nama pembuat wajib diisi.' });
         let crop = null;
         try { crop = f.crop ? JSON.parse(f.crop) : null; } catch { /* abaikan crop rusak */ }
 

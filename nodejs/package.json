@@ -5,7 +5,7 @@
   "main": "mobile.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/web.js && node test/proc.js && node test/ui.js"
+    "test": "node test/web.js && node test/proc.js && node test/ui.js && node test/exif.js"
   },
   "engines": {
     "node": ">=18"

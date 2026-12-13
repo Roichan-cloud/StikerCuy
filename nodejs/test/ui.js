@@ -42,7 +42,7 @@ const cases = [
   ['Link', 'Link', { link: { state: 'pairing', code: 'K7QM-4X2P' } }, 'K7QM-4X2P'], ['Link QR', 'Link', { link: { state: 'pairing', qr: 'data:x' } }, 'Tautkan WhatsApp'],
   ['Home', 'Home', {}, 'Buat paket stiker'], ['Home kosong', 'Home', { packs: [], link: { state: 'idle' } }, 'Belum ada paket'],
   ['Editor video', 'Editor', {}, 'Stiker 1 dari 3'], ['Editor foto', 'Editor', { cur: 1 }, 'Foto'], ['Editor foto+mp3', 'Editor', { cur: 2 }, 'Stiker 3 dari 3'],
-  ['Preview', 'Preview', {}, 'Pilih tujuan (3)'], ['Preview+sheet', 'Preview', { sheet: true, chats: base.chats }, 'Keluarga Besar'], ['Sheet memuat', 'Sheet', { chats: null }, 'Memuat chat'],
+  ['Preview', 'Preview', {}, 'Pilih tujuan (3)'], ['Preview nama kosong', 'Preview', { pack: '', author: '' }, 'opsional'], ['Done nama kosong', 'Done', { pack: '', author: '' }, 'Tanpa nama'], ['Preview+sheet', 'Preview', { sheet: true, chats: base.chats }, 'Keluarga Besar'], ['Sheet memuat', 'Sheet', { chats: null }, 'Memuat chat'],
   ['Sending', 'Sending', {}, 'Mengirim'], ['Done', 'Done', {}, 'Selesai sebagian'], ['Settings', 'Settings', {}, 'Pengaturan'], ['About', 'About', {}, 'IAN STUDIO LOCALIZE'], ['Diag', 'Diag', {}, 'Diagnostik'],
 ];
 for (const [name, comp, over, expect] of cases) {

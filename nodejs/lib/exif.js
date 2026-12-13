@@ -14,12 +14,12 @@ const TIFF_HEADER = Buffer.from([
 function buildExif({ pack, author }) {
   // id stabil: stiker dengan nama yang sama dikelompokkan sebagai satu paket
   const id = crypto.createHash('sha1').update(`${pack}\0${author}`).digest('hex');
-  const json = Buffer.from(JSON.stringify({
-    'sticker-pack-id': id,
-    'sticker-pack-name': pack,
-    'sticker-pack-publisher': author,
-    emojis: [],
-  }), 'utf8');
+  // kolom yang kosong tidak ditulis sama sekali
+  const meta = { 'sticker-pack-id': id };
+  if (pack) meta['sticker-pack-name'] = pack;
+  if (author) meta['sticker-pack-publisher'] = author;
+  meta.emojis = [];
+  const json = Buffer.from(JSON.stringify(meta), 'utf8');
   const exif = Buffer.concat([TIFF_HEADER, json]);
   exif.writeUInt32LE(json.length, 14);
   return exif;
@@ -71,8 +71,19 @@ function vp8xPayload(flags, w, h) {
 
 /** Kembalikan Buffer WebP baru yang sudah berisi nama paket & pembuat. */
 function addStickerExif(webp, { pack = '', author = '' }) {
-  const chunks = parseChunks(webp).filter((c) => c.fourcc !== 'EXIF');
+  const all = parseChunks(webp);
+  const chunks = all.filter((c) => c.fourcc !== 'EXIF');
   if (!chunks.length) throw new Error('WebP kosong');
+
+  // Nama paket dan pembuat sama-sama kosong: jangan tulis metadata apa pun (dan buang yang lama, mis. dari stiker orang lain).
+  if (!pack && !author) {
+    if (chunks.length === all.length) return webp;
+    if (chunks[0].fourcc === 'VP8X') { const d = Buffer.from(chunks[0].data); d[0] &= ~0x08; chunks[0] = { fourcc: 'VP8X', data: d }; }
+    const body = Buffer.concat(chunks.map((c) => makeChunk(c.fourcc, c.data)));
+    const head = Buffer.alloc(12);
+    head.write('RIFF', 0, 'ascii'); head.writeUInt32LE(4 + body.length, 4); head.write('WEBP', 8, 'ascii');
+    return Buffer.concat([head, body]);
+  }
 
   if (chunks[0].fourcc === 'VP8X') {
     const data = Buffer.from(chunks[0].data);

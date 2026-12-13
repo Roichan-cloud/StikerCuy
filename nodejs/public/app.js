@@ -17,6 +17,7 @@ const fmtT = (t) => { t = Math.max(0, t); return String(Math.floor(t / 60)).padS
 const ago = (at) => { const d = Math.floor((Date.now() - at) / 864e5); return d <= 0 ? 'hari ini' : d === 1 ? 'kemarin' : d < 7 ? d + ' hari lalu' : 'minggu lalu'; };
 const initials = (n) => ((String(n).match(/[\p{L}\p{N}]/gu) || ['#']).slice(0, 2).join('') || '#').toUpperCase();
 const tint = (s) => TINT[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % 4];
+const oneLine = (s) => String(s || '').replace(/\s*\n\s*/g, ' ').trim();
 const isImgEl = (it) => it.file.type.startsWith('image/');
 async function api(p, o = {}) {
   const r = await fetch(p, { ...o, headers: { 'X-Requested-With': 'sticker-ui', ...(o.headers || {}) } });
@@ -89,8 +90,8 @@ function Home(a) {
   const ok = a.link.state === 'connected';
   const pack = (p, i) => h('div', { className: 'card row', key: i, style: { padding: 12, gap: 14 } },
     h('div', { style: { display: 'grid', gridTemplateColumns: '30px 30px', gap: 4 } }, [0, 1, 2, 3].map((j) => h('div', { key: j }, Tile(TINT[(i + j) % 4], 30, 8)))),
-    h('div', { className: 'grow' }, h('div', { style: { fontWeight: 600, fontSize: 16 } }, p.name), h('div', { className: 'mut small' }, p.count + ' stiker · ' + p.sound + ' bersuara'), h('div', { className: 'mut', style: { fontSize: 12 } }, 'Ke ' + p.dest + ' · ' + ago(p.at))),
-    h('button', { className: 'btn sec', style: { width: 'auto', height: 44, padding: '0 16px', fontSize: 14, borderRadius: 14 }, onClick: () => { a.setPack(p.name); a.setAuthor(p.author); a.start(); } }, 'Pakai lagi'));
+    h('div', { className: 'grow' }, h('div', { style: { fontWeight: 600, fontSize: 16 } }, oneLine(p.name) || 'Paket tanpa nama'), h('div', { className: 'mut small' }, p.count + ' stiker · ' + p.sound + ' bersuara'), h('div', { className: 'mut', style: { fontSize: 12 } }, 'Ke ' + p.dest + ' · ' + ago(p.at))),
+    h('button', { className: 'btn sec', style: { width: 'auto', height: 44, padding: '0 16px', fontSize: 14, borderRadius: 14 }, onClick: () => { a.setPack(p.name || ''); a.setAuthor(p.author || ''); a.start(); } }, 'Pakai lagi'));
   return h('div', { className: 'screen' }, h('div', { className: 'scroll', style: { paddingTop: 10 } },
     h('div', { className: 'row' }, h('img', { src: '/logo.png', width: 36, height: 36, style: { borderRadius: 10 }, alt: '' }), h('div', { className: 'sora grow', style: { fontSize: 20 } }, 'StikerCuy'),
       h('button', { className: 'pill', style: { border: 0, color: 'var(--ink)' }, onClick: () => a.go('link') }, h('span', { className: 'dot', style: { background: ok ? 'var(--gd)' : '#C62828' } }), ok ? 'Tertaut' : 'Belum tertaut')),
@@ -201,7 +202,7 @@ function Sheet(a) {
     h('div', { className: 'av', style: { background: tint(name) } }, initials(name)), h('div', { className: 'grow' }, h('div', { style: { fontWeight: 600 } }, name), h('div', { className: 'mut small' }, sub)),
     h('div', { className: 'rd' + (a.dest && a.dest.id === id ? ' on' : '') }, a.dest && a.dest.id === id ? Ic('check', 16) : null));
   return h('div', null, h('div', { className: 'ov', onClick: a.closeSheet }), h('div', { className: 'sheet' }, h('div', { className: 'grab' }),
-    h('h2', { style: { fontSize: 22 } }, 'Kirim ke'), h('div', { className: 'mut small', style: { margin: '2px 0 12px' } }, n + ' stiker · ' + (a.pack || 'tanpa nama')),
+    h('h2', { style: { fontSize: 22 } }, 'Kirim ke'), h('div', { className: 'mut small', style: { margin: '2px 0 12px' } }, n + ' stiker' + (oneLine(a.pack) ? ' · ' + oneLine(a.pack) : '')),
     h('input', { className: 'field', style: { borderRadius: 26, marginBottom: 10 }, placeholder: 'Cari chat atau grup, atau ketik nomor', value: a.q, onChange: (e) => a.setQ(e.target.value), 'aria-label': 'Cari' }),
     h('div', { className: 'row', style: { gap: 8, marginBottom: 6 } }, [['all', 'Semua'], ['group', 'Grup'], ['chat', 'Pribadi']].map(([k, l]) => h('button', { key: k, className: 'chip' + (a.tab === k ? ' on' : ''), style: { height: 40 }, onClick: () => a.setTab(k) }, l))),
     h('div', { style: { flex: 1, overflowY: 'auto', overscrollBehavior: 'contain' } },
@@ -217,15 +218,16 @@ function Preview(a) {
   if (!f) return h('div', { className: 'screen' });
   const snd = f.audioMode !== 'none', dur = f.kind === 'video' && f.dur ? Math.min(MAXV, f.end - f.start) : 0;
   return h('div', { className: 'screen' },
-    Top({ t: 'Pratinjau', s: (a.pack || 'Paket tanpa nama') + ' · ' + (a.author || '-'), onBack: a.back, right: h('b', { style: { fontSize: 13, color: 'var(--gd)' } }, sel.length + ' dipilih') }),
+    Top({ t: 'Pratinjau', s: [oneLine(a.pack), oneLine(a.author)].filter(Boolean).join(' · ') || 'Nama paket & pembuat opsional', onBack: a.back, right: h('b', { style: { fontSize: 13, color: 'var(--gd)' } }, sel.length + ' dipilih') }),
     h('div', { className: 'scroll' },
       h('div', { className: 'cb' }, h(CropView, { it: f, box: 160, r: 24 }), h('div', { className: 'badge', style: { background: '#0A1F12' } }, Ic('vol', 16), (dur ? dur.toFixed(0) + ' dtk · ' : '') + (snd ? 'bersuara' : 'tanpa suara'))),
       h('div', { className: 'cap' }, 'Begini tampilannya di chat'),
       h('div', { className: 'bub' }, h('div', { className: 'in' }, 'Kirim stikernya dong'), h('div', { className: 'out' }, h(CropView, { it: f, box: 96, r: 14 }))),
       h('div', { className: 'cap' }, 'Detail paket'),
       h('div', { className: 'card' },
-        h('label', { className: 'lbl', htmlFor: 'pk' }, 'Nama paket'), h('input', { id: 'pk', className: 'field', maxLength: 40, value: a.pack, onChange: (e) => a.setPack(e.target.value) }),
-        h('label', { className: 'lbl', htmlFor: 'au' }, 'Nama pembuat'), h('input', { id: 'au', className: 'field', style: { marginBottom: 0 }, maxLength: 40, value: a.author, onChange: (e) => a.setAuthor(e.target.value) })),
+        h('label', { className: 'lbl', htmlFor: 'pk' }, 'Nama paket (opsional)'), h('textarea', { id: 'pk', className: 'field area', rows: 2, placeholder: 'Boleh dikosongkan', value: a.pack, onChange: (e) => a.setPack(e.target.value) }),
+        h('label', { className: 'lbl', htmlFor: 'au' }, 'Nama pembuat (opsional)'), h('textarea', { id: 'au', className: 'field area', style: { marginBottom: 0 }, rows: 2, placeholder: 'Boleh dikosongkan', value: a.author, onChange: (e) => a.setAuthor(e.target.value) }),
+        h('div', { className: 'mut small', style: { marginTop: 8 } }, 'Tekan Enter untuk pindah baris. Kolom yang kosong tidak ditulis di stiker.')),
       h('div', { className: 'cap' }, 'Stiker'),
       h('div', { className: 'row', style: { gap: 12, overflowX: 'auto', padding: '6px 6px 10px' } },
         a.items.map((it, i) => h('div', { key: it.id, style: { position: 'relative', flex: 'none' } },
@@ -258,7 +260,7 @@ function Done(a) {
     h('div', { className: 'big', style: bad.length && !ok.length ? { background: '#C62828', color: '#fff' } : null }, bad.length && !ok.length ? h('span', { className: 'sora', style: { fontSize: 56 } }, '!') : Ic('check', 60)),
     h('h1', { style: { fontSize: 32, margin: '24px 0 8px' } }, title), h('div', { className: 'mut', style: { textAlign: 'center' } }, ok.length + ' stiker sampai di ' + (a.dest ? a.dest.name : '')),
     h('div', { className: 'card', style: { width: '100%', marginTop: 24 } },
-      h('div', { className: 'sr' }, h('span', { className: 'mut' }, 'Paket'), h('b', null, a.pack + ' · ' + a.author)),
+      h('div', { className: 'sr' }, h('span', { className: 'mut' }, 'Paket'), h('b', null, [oneLine(a.pack), oneLine(a.author)].filter(Boolean).join(' · ') || 'Tanpa nama')),
       h('div', { className: 'sr' }, h('span', { className: 'mut' }, 'Jenis'), h('b', null, snd + ' bersuara · ' + (ok.length - snd) + ' biasa'))),
     bad.length ? h('div', { className: 'warnc', style: { width: '100%' } }, h('b', null, bad.length + ' gagal. '), bad.slice(0, 3).map((r, i) => h('div', { key: i, style: { marginTop: 6, wordBreak: 'break-word' } }, r.msg))) : null),
     h('div', { className: 'foot' }, Btn({ onClick: a.finish, children: 'Selesai' }), Btn({ k: 'sec', onClick: a.again, children: 'Kirim ke chat lain' })));
@@ -366,7 +368,6 @@ function App() {
   const openSheet = () => {
     const sel = items.filter((i) => i.selected);
     if (!sel.length) return toast('Pilih minimal satu stiker.');
-    if (!pack.trim() || !author.trim()) return toast('Isi nama paket dan nama pembuat dulu.');
     const bad = sel.find((i) => i.audioMode === 'file' && !i.audio);
     if (bad) { setCur(items.indexOf(bad)); go('editor'); return toast('Pilih file .mp3 untuk stiker ini atau matikan suaranya.'); }
     history.pushState({ s: 'preview', sheet: 1 }, ''); setSheet(true); loadChats(); return undefined;
@@ -392,7 +393,7 @@ function App() {
     }
     sendRef.current.running = false; push();
     const ok = rows.filter((r) => r.st === 'ok');
-    if (ok.length) { const np = [{ name: pack, author, count: ok.length, sound: ok.filter((r) => r.sound).length, dest: dest.name, at: Date.now() }, ...packs].slice(0, 12); setPacks(np); LS.set('packs', JSON.stringify(np)); }
+    if (ok.length) { const np = [{ name: pack.trim(), author: author.trim(), count: ok.length, sound: ok.filter((r) => r.sound).length, dest: dest.name, at: Date.now() }, ...packs].slice(0, 12); setPacks(np); LS.set('packs', JSON.stringify(np)); }
     vib(); go('done', true);
   };
   const finish = () => { itemsRef.current.forEach((i) => URL.revokeObjectURL(i.url)); setItems([]); setCur(0); setFocus(0); setDest(null); setSend(null); go('home', true); };

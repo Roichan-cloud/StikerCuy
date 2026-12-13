@@ -111,8 +111,10 @@ const buf = (f) => fs.readFileSync(f);
     assert.strictEqual((await post({ ...common, kind: 'image', audioMode: 'file' }, { visual: IMG })).code, 400);
     assert.strictEqual((await post({ ...common, kind: 'image', audioMode: 'video' }, { visual: IMG })).code, 400);
     assert.strictEqual((await post({ ...common, to: 'abc', kind: 'image', audioMode: 'none' }, { visual: IMG })).code, 400);
-    assert.strictEqual((await post({ ...common, author: '', kind: 'image', audioMode: 'none' }, { visual: IMG })).code, 400);
-    console.log('OK  input tidak valid ditolak (audio hilang, tujuan salah, nama kosong)');
+    console.log('OK  input tidak valid ditolak (audio hilang, tujuan salah)');
+    { const e1 = await post({ ...common, pack: '', author: '', kind: 'image', audioMode: 'none' }, { visual: IMG }); assert.strictEqual(e1.code, 200, JSON.stringify(e1.body));
+      const e2 = await post({ ...common, pack: 'Baris 1\nBaris 2', author: '', kind: 'image', audioMode: 'none' }, { visual: IMG }); assert.strictEqual(e2.code, 200, JSON.stringify(e2.body));
+      console.log('OK  nama paket & pembuat opsional (kosong diterima, baris baru diterima)'); }
   } finally { server.close(); }
   console.log('Semua tes web lolos.');
 })().catch((e) => { console.error(e); process.exit(1); });
