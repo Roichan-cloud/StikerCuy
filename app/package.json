@@ -1,11 +1,5 @@
 {
   "name": "stikercuy-app",
   "version": "0.1.0",
-  "private": true,
-  "dependencies": {
-    "@capacitor/android": "^9.0.0",
-    "@capacitor/cli": "^9.0.0",
-    "@capacitor/core": "^9.0.0",
-    "@capawesome/capacitor-nodejs": "^0.4.0"
-  }
+  "private": true
 }

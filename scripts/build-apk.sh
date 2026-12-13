@@ -6,7 +6,15 @@ FFOUT="${FFMPEG_OUT:-$ROOT/ffmpeg-out}"
 [ -f "$FFOUT/libffmpeg.so" ] && [ -f "$FFOUT/libffprobe.so" ] || { echo "libffmpeg.so/libffprobe.so tidak ada di $FFOUT"; exit 1; }
 
 cd "$ROOT/app"
-npm install --no-audit --no-fund
+echo "== Capacitor + plugin Node.js =="
+# Versi plugin dipilih otomatis (yang terbit di npm), lalu Capacitor disamakan dengan syarat plugin itu.
+npm view @capawesome/capacitor-nodejs versions --json || true
+npm install --no-audit --no-fund --save @capawesome/capacitor-nodejs@latest
+PLUGIN_VER="$(node -p "require('./node_modules/@capawesome/capacitor-nodejs/package.json').version")"
+PEER="$(node -p "((require('./node_modules/@capawesome/capacitor-nodejs/package.json').peerDependencies)||{})['@capacitor/core']||'latest'")"
+echo "Plugin $PLUGIN_VER meminta @capacitor/core $PEER"
+npm install --no-audit --no-fund --save "@capacitor/core@$PEER" "@capacitor/android@$PEER" "@capacitor/cli@$PEER"
+npm ls @capacitor/core @capacitor/android @capacitor/cli @capawesome/capacitor-nodejs || true
 
 echo "== Proyek Node.js =="
 rm -rf www/nodejs && mkdir -p www/nodejs
