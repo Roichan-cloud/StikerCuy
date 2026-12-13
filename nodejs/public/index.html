@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StikerCuy</title><link rel="icon" href="/logo.png">
+<style>
+:root{--ink:#14201A;--mut:#55625B;--ac:#0F5C45;--bd:#BCC5BF;--bg:#F6F7F5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:400 16px Inter,system-ui,sans-serif}
+#app{max-width:440px;margin:0 auto;padding:24px;min-height:100vh;display:flex;flex-direction:column}
+h1{font:700 28px/34px 'Space Grotesk',system-ui,sans-serif;margin:0 0 6px}p.sub{margin:0 0 18px;font-size:14px;line-height:20px;color:var(--mut)}
+.step{font:600 12px Inter,sans-serif;color:var(--mut);margin-bottom:8px}.bars{display:flex;gap:4px;margin-bottom:20px}.bars i{flex:1;height:4px;border-radius:2px;background:#D9DED9}.bars i.on{background:var(--ac)}
+label{display:block;font:600 13px Inter,sans-serif;margin:0 0 6px}input[type=text],input[type=tel],input:not([type]){width:100%;height:48px;border:1px solid var(--bd);border-radius:12px;padding:0 14px;font:inherit;background:#fff;color:var(--ink);margin-bottom:12px}
+.btn,.btn2{height:52px;border-radius:14px;font:600 16px Inter,sans-serif;width:100%;cursor:pointer}.btn{border:0;background:var(--ac);color:#fff}.btn2{border:1px solid var(--bd);background:#fff;color:var(--ink)}
+button:disabled{opacity:.45;cursor:not-allowed}.sm{height:40px;width:auto;padding:0 14px;font-size:13px;border-radius:10px}
+.card{background:#fff;border:1px solid #D9DED9;border-radius:16px;padding:14px;margin:12px 0}.center{text-align:center}.code{font:700 32px 'Space Grotesk',sans-serif;letter-spacing:4px;color:var(--ac);margin:6px 0}
+small,.mut{color:var(--mut);font-size:13px;line-height:18px}.warn{background:#FFF1CC;color:#5A4300;border-radius:14px;padding:14px;margin:14px 0;font-size:13px;line-height:18px}.err{background:#FBE3E0;color:#6B1A12}.ok{color:var(--ac);font-weight:600}
+.seg{display:flex;background:#E7EBE8;border-radius:12px;padding:4px;margin-bottom:16px}.seg button{flex:1;height:40px;border:0;border-radius:9px;background:transparent;font:600 14px Inter,sans-serif;color:var(--mut)}.seg button.on{background:#fff;color:var(--ink)}
+.sp{flex:1;min-height:16px}.row{display:flex;gap:10px;align-items:center}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.th{position:relative;border-radius:12px;overflow:hidden;background:#14201A;aspect-ratio:1}.th img,.th video{width:100%;height:100%;object-fit:cover;display:block}
+.tag{position:absolute;left:6px;bottom:6px;background:rgba(20,32,26,.78);color:#fff;font:600 11px Inter,sans-serif;padding:3px 8px;border-radius:8px}
+.x{position:absolute;right:6px;top:6px;width:28px;height:28px;border-radius:14px;border:0;background:rgba(20,32,26,.78);color:#fff;font-size:16px;cursor:pointer}
+.tabs{display:flex;gap:8px;margin-bottom:12px;overflow-x:auto}.tabs button{flex:none;width:52px;height:52px;border-radius:10px;border:3px solid transparent;padding:0;overflow:hidden;background:#14201A}.tabs button.on{border-color:var(--ac)}.tabs img,.tabs video{width:100%;height:100%;object-fit:cover;pointer-events:none}
+#stage{position:relative;width:fit-content;max-width:100%;margin:0 auto;overflow:hidden;border-radius:12px;background:#14201A;touch-action:none;user-select:none}#media{display:block;max-width:100%;max-height:300px}
+#box{position:absolute;border:2px solid #fff;box-shadow:0 0 0 999px rgba(20,32,26,.6);cursor:move;touch-action:none}#box b{position:absolute;width:22px;height:22px;background:#fff;border-radius:6px;border:2px solid var(--ac)}
+.pick{display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 12px;border-radius:14px;background:#fff;margin-bottom:6px;font-size:15px}.pick span{flex:1}.pick small{display:block}.pick input{width:22px;height:22px;accent-color:var(--ac)}
+.ic{width:40px;height:40px;border-radius:20px;background:#DCEFE6;color:var(--ac);display:flex;align-items:center;justify-content:center;font:600 14px Inter,sans-serif;flex:none}
+input[type=range]{width:100%;accent-color:var(--ac)}input[type=checkbox],input[type=radio]{accent-color:var(--ac)}
+.brand{display:flex;align-items:center;gap:10px;font:700 18px 'Space Grotesk',system-ui,sans-serif;margin-bottom:18px}.brand img{border-radius:8px}.foot{padding-top:14px}.hide{display:none}
+</style></head><body><div id="app"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms)),clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
+const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||'';localStorage.setItem(k,v)}catch{return ''}};
+const S={step:1,method:'code',phone:ls('phone'),pack:ls('pack'),author:ls('author'),link:{state:'idle'},items:[],cur:0,chats:null,q:'',dest:null,send:null,seq:0};
+const MAXMB=64,MAXV=8;
+async function api(p,o={}){const r=await fetch(p,{...o,headers:{'X-Requested-With':'sticker-ui',...(o.headers||{})}});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Gagal ('+r.status+')');return j}
+const head=(t,s)=>`<div class="brand"><img src="/logo.png" width="32" height="32" alt=""> StikerCuy</div>`+`<div class="step">Langkah ${S.step} dari 5</div><div class="bars">${[1,2,3,4,5].map(i=>`<i class="${i<=S.step?'on':''}"></i>`).join('')}</div><h1>${t}</h1><p class="sub">${s}</p>`;
+const foot=(next,dis,back)=>`<div class="sp"></div><div class="foot row">${back?'<button class="btn2" id="back" style="flex:1">Kembali</button>':''}<button class="btn" id="next" style="flex:2" ${dis?'disabled':''}>${next}</button></div>`;
+const media=(it,id='')=>it.file.type.startsWith('image/')&&it.kind==='image'||it.file.type==='image/gif'?`<img ${id} src="${it.url}" alt="">`:`<video ${id} src="${it.url}" muted playsinline preload="metadata"></video>`;
+const sndLabel=it=>it.audioMode==='none'?'Tanpa suara':it.audioMode==='file'?'Suara dari .mp3':'Suara asli video';
+
+function v1(){const L=S.link,ok=L.state==='connected';let h=head('Tautkan WhatsApp','Sama seperti menautkan perangkat baru di WhatsApp.');
+ if(ok)h+=`<div class="card ok">Terhubung ✓ ${L.me?esc(L.me.split(/[:@]/)[0]):''}</div><button class="btn2" id="logout">Putuskan tautan</button>`;
+ else{h+=`<div class="seg"><button data-m="code" class="${S.method=='code'?'on':''}">Kode pairing</button><button data-m="qr" class="${S.method=='qr'?'on':''}">Pindai QR</button></div>`;
+  if(S.method=='code')h+=`<label for="ph">Nomor telepon (dengan kode negara)</label><input id="ph" type="tel" inputmode="tel" placeholder="628123456789" value="${esc(S.phone)}">`;
+  h+=`<button class="btn2" id="go" ${L.state=='connecting'?'disabled':''}>${L.state=='connecting'?'Menghubungkan…':S.method=='code'?'Minta kode':'Buat QR'}</button>`;
+  if(L.code)h+=`<div class="card center"><small>Masukkan kode ini di WhatsApp</small><div class="code">${esc(L.code)}</div><small>Perangkat tertaut › Tautkan perangkat › Tautkan dengan nomor telepon saja</small></div>`;
+  if(L.qr)h+=`<div class="card center"><img src="${L.qr}" width="240" height="240" alt="Kode QR"><br><small>Perangkat tertaut › Tautkan perangkat, lalu pindai</small></div>`;
+  if(L.message)h+=`<div class="warn err">${esc(L.message)}</div>`;
+  h+=`<div class="warn"><b>Penting:</b> ini memakai cara tidak resmi. Akun WhatsApp bisa dibatasi atau diblokir. Disarankan memakai nomor cadangan.</div>`}
+ return h+foot('Lanjut',!ok)}
+
+function v2(){let h=head('Buat paket stiker','Isi nama paket dan pembuat, lalu tambahkan foto atau video.');
+ h+=`<label for="pk">Nama paket</label><input id="pk" maxlength="40" value="${esc(S.pack)}"><label for="au">Nama pembuat</label><input id="au" maxlength="40" value="${esc(S.author)}">`;
+ h+=`<input type="file" id="files" multiple accept="image/*,video/*" hidden><button class="btn2" id="addf" style="border:2px dashed #8FA89B;color:var(--ac);height:72px">+ Pilih foto / video</button>`;
+ h+=`<p class="mut" style="margin:12px 0 8px"><b>${S.items.length}</b> file dipilih</p><div class="grid">`+S.items.map((it,i)=>`<div class="th">${media(it)}<span class="tag">${it.kind=='video'?'Video':'Foto'}</span><button class="x" data-rm="${i}" aria-label="Hapus">×</button></div>`).join('')+'</div>';
+ return h+foot('Lanjut ke crop',!(S.pack.trim()&&S.author.trim()&&S.items.length))}
+
+function v3(){const it=S.items[S.cur],V=it.kind=='video',c=it.crop||{x:0,y:0,w:1,h:1};
+ let h=head('Crop &amp; suara',V?'Geser kotak untuk crop ukuran, atur durasi, lalu pilih suaranya.':'Geser kotak untuk crop ukuran. Tambahkan .mp3 kalau ingin stikernya bersuara.');
+ h+=`<div class="tabs">`+S.items.map((x,i)=>`<button data-cur="${i}" class="${i==S.cur?'on':''}" aria-label="Media ${i+1}">${media(x)}</button>`).join('')+`</div>`;
+ h+=`<div id="stage">${media(it,'id="media"')}<div id="box" style="left:${c.x*100}%;top:${c.y*100}%;width:${c.w*100}%;height:${c.h*100}%"><b data-h="nw" style="left:-8px;top:-8px"></b><b data-h="ne" style="right:-8px;top:-8px"></b><b data-h="sw" style="left:-8px;bottom:-8px"></b><b data-h="se" style="right:-8px;bottom:-8px"></b></div></div>`;
+ h+=`<div class="row" style="justify-content:space-between;margin:6px 0"><small>Kotak di luar area akan dipotong</small><button class="btn2 sm" id="rc">Reset crop</button></div>`;
+ if(V){const d=it.dur||0;h+=`<div id="trim" class="card"><div class="row" style="justify-content:space-between"><label style="margin:0">Durasi video</label><small id="tl"></small></div>${d?`<small>Mulai</small><input type="range" id="ts" min="0" max="${d}" step="0.1" value="${it.start}"><small>Selesai</small><input type="range" id="te" min="0" max="${d}" step="0.1" value="${it.end}">`:'<small>Membaca video…</small>'}<small>Visual maksimal ${MAXV} detik.</small></div>`;
+  if(it.file.type!=='image/gif'){h+=`<div class="card"><label style="display:flex;justify-content:space-between;align-items:center;margin:0">Suara<input type="checkbox" id="snd" style="width:24px;height:24px" ${it.audioMode!='none'?'checked':''}></label>`;
+   if(it.audioMode!='none')h+=`<div style="margin-top:10px"><label style="font-weight:400"><input type="radio" name="src" value="video" ${it.audioMode=='video'?'checked':''}> Pakai suara asli video</label><label style="font-weight:400"><input type="radio" name="src" value="file" ${it.audioMode=='file'?'checked':''}> Pakai audio .mp3 sendiri</label></div>`;
+   h+='</div>'}}
+ if(it.audioMode=='file'||!V)h+=`<div class="card"><label for="mp3">${V?'File audio (.mp3)':'Tambah suara (.mp3, opsional)'}</label><input type="file" id="mp3" accept="audio/*,.mp3"><small>${it.audio?esc(it.audio.name)+' · ':''}Dipakai maksimal 10 detik pertama.</small>${it.audio&&!V?' <button class="btn2 sm" id="rm3">Hapus audio</button>':''}</div>`;
+ return h+foot('Simpan &amp; lanjut',false,true)}
+
+function v4(){const n=S.items.filter(i=>i.selected).length;
+ let h=head('Pilih stiker','Hanya yang dicentang yang dikirim.')+`<div class="row" style="justify-content:space-between;margin-bottom:12px"><b>${n} dari ${S.items.length} dipilih</b><button class="btn2 sm" id="all">${n==S.items.length?'Kosongkan':'Pilih semua'}</button></div><div class="grid">`;
+ h+=S.items.map((it,i)=>`<label class="card" style="margin:0;padding:8px;position:relative"><div class="th">${media(it)}<span class="tag">${it.kind=='video'?'Video':'Foto'}</span></div><input type="checkbox" data-sel="${i}" ${it.selected?'checked':''} style="position:absolute;right:14px;top:14px;width:22px;height:22px"><div style="font:600 13px Inter,sans-serif;margin:8px 2px 0">${sndLabel(it)}</div></label>`).join('')+'</div>';
+ return h+foot('Lanjut pilih tujuan',!n,true)}
+
+function list(){const q=S.q.trim().toLowerCase(),digits=q.replace(/\D/g,'');let a=(S.chats||[]).filter(c=>!q||c.name.toLowerCase().includes(q)||c.id.includes(q));
+ let h=a.slice(0,60).map(c=>`<label class="pick"><span class="ic">${esc(c.name.slice(0,2).toUpperCase())}</span><span>${esc(c.name)}<small>${c.type=='group'?'Grup':'Chat pribadi'}</small></span><input type="radio" name="t" value="${esc(c.id)}" ${S.dest&&S.dest.id==c.id?'checked':''}></label>`).join('');
+ if(digits.length>=8&&!a.length)h+=`<label class="pick"><span class="ic">#</span><span>Kirim ke nomor +${digits}<small>Nomor harus punya WhatsApp</small></span><input type="radio" name="t" value="${digits}@s.whatsapp.net" data-name="+${digits}"></label>`;
+ return h||'<p class="mut">Tidak ada chat yang cocok. Ketik nomor lengkap dengan kode negara untuk kirim ke nomor tertentu.</p>'}
+function v5(){const n=S.items.filter(i=>i.selected).length;let h=head('Kirim ke mana?','Daftar diambil dari WhatsApp kamu.');
+ if(S.chats===null)return h+'<p class="mut">Memuat chat…</p>'+foot('Kirim sekarang',true,true);
+ h+=`<label for="q" class="hide">Cari</label><input id="q" placeholder="Cari chat atau grup, atau ketik nomor" value="${esc(S.q)}"><div id="list">${list()}</div>`;
+ h+=`<div class="card"><b>${n} stiker</b> ${S.dest?`akan dikirim ke <b>${esc(S.dest.name)}</b>`:'siap dikirim. Pilih tujuan dulu'}.<br><small>File di server dihapus setelah terkirim.</small></div>`;
+ return h+foot('Kirim sekarang',!S.dest||!n,true)}
+
+function v6(){const d=S.send,done=d.every(r=>r.st=='ok'||r.st=='err');const ic={wait:'⏳ Menunggu',run:'📤 Mengirim…',ok:'✅ Terkirim',err:'❌ Gagal'};
+ return `<h1>${done?'Selesai':'Mengirim…'}</h1><p class="sub">Ke <b>${esc(S.dest.name)}</b>. Jangan tutup halaman ini.</p>`+d.map((r,i)=>`<div class="card"><b>${r.kind=='video'?'Video':'Foto'} ${i+1}</b> · ${ic[r.st]}${r.msg?`<br><small>${esc(r.msg)}</small>`:''}</div>`).join('')+(done?'<div class="sp"></div><button class="btn" id="again">Buat stiker lagi</button>':'')}
+
+function render(){const f={1:v1,2:v2,3:v3,4:v4,5:v5,6:v6}[S.step];$('#app').innerHTML=f();if(S.step==3)setup3();if(S.step==5&&S.chats===null)loadChats()}
+function go(n){S.step=n;scrollTo(0,0);render()}
+
+/* ---- crop & trim ---- */
+function setup3(){const it=S.items[S.cur],m=$('#media');if(it.kind=='video'){const upd=()=>{const t=$('#tl');if(t)t.textContent=`${it.start.toFixed(1)}–${it.end.toFixed(1)} dtk (${(it.end-it.start).toFixed(1)} dtk)`};
+  m.addEventListener('loadedmetadata',()=>{if(!it.dur&&isFinite(m.duration)){it.dur=m.duration;it.end=Math.min(m.duration,MAXV);if(S.items[S.cur]===it)render()}});upd();
+  const ts=$('#ts'),te=$('#te');if(ts){ts.oninput=()=>{it.start=+ts.value;if(it.end-it.start>MAXV)it.end=it.start+MAXV;if(it.end<it.start+.1)it.end=Math.min(it.dur,it.start+.1);te.value=it.end;m.currentTime=it.start;upd()};
+   te.oninput=()=>{it.end=+te.value;if(it.end-it.start>MAXV)it.start=it.end-MAXV;if(it.end<it.start+.1)it.start=Math.max(0,it.end-.1);ts.value=it.start;m.currentTime=it.end;upd()}}}
+ const box=$('#box'),st=$('#stage');let drag=null;
+ box.onpointerdown=e=>{e.preventDefault();box.setPointerCapture(e.pointerId);const r=st.getBoundingClientRect();drag={mode:e.target.dataset.h||'move',sx:e.clientX,sy:e.clientY,r,o:{...(it.crop||{x:0,y:0,w:1,h:1})}}};
+ box.onpointermove=e=>{if(!drag)return;const M=.08,dx=(e.clientX-drag.sx)/drag.r.width,dy=(e.clientY-drag.sy)/drag.r.height;let{x,y,w,h}=drag.o,k=drag.mode;
+  if(k=='move'){x=clamp(x+dx,0,1-w);y=clamp(y+dy,0,1-h)}else{
+   if(k.includes('w')){const nx=clamp(x+dx,0,x+w-M);w+=x-nx;x=nx}if(k.includes('e'))w=clamp(w+dx,M,1-x);
+   if(k.includes('n')){const ny=clamp(y+dy,0,y+h-M);h+=y-ny;y=ny}if(k.includes('s'))h=clamp(h+dy,M,1-y)}
+  it.crop={x,y,w,h};Object.assign(box.style,{left:x*100+'%',top:y*100+'%',width:w*100+'%',height:h*100+'%'})};
+ box.onpointerup=box.onpointercancel=()=>{drag=null}}
+
+/* ---- kirim ---- */
+async function loadChats(){try{S.chats=(await api('/api/chats')).chats}catch(e){S.chats=[];alert(e.message)}if(S.step==5)render()}
+async function sendAll(){const sel=S.items.filter(i=>i.selected);S.send=sel.map(i=>({kind:i.kind,st:'wait',msg:''}));go(6);
+ for(let n=0;n<sel.length;n++){const it=sel[n],r=S.send[n];r.st='run';render();
+  try{const fd=new FormData();fd.append('to',S.dest.id);fd.append('pack',S.pack);fd.append('author',S.author);fd.append('kind',it.kind);fd.append('audioMode',it.audioMode);
+   fd.append('visual',it.file,it.file.name);if(it.audioMode=='file')fd.append('audio',it.audio,it.audio.name);
+   if(it.crop)fd.append('crop',JSON.stringify(it.crop));
+   if(it.kind=='video'&&it.dur&&(it.start>0.05||it.end<it.dur-0.05)){fd.append('start',it.start);fd.append('end',it.end)}
+   const j=await api('/api/send',{method:'POST',body:fd});r.st='ok';r.msg=[j.warning||(j.sound?'Stiker bersuara':'Stiker biasa'),...(j.notes||[])].join(' · ')}
+  catch(e){r.st='err';r.msg=e.message}
+  render();if(n<sel.length-1)await sleep(1500+Math.random()*1500)}}
+
+/* ---- polling status ---- */
+let last='';async function poll(){try{const s=await api('/api/status'),k=JSON.stringify(s);if(k!==last){last=k;S.link=s;if(S.step==1)render()}}catch{}setTimeout(poll,1500)}
+
+/* ---- events ---- */
+const A=$('#app');
+A.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.m){S.method=t.dataset.m;render()}
+ else if(t.id=='go'){try{S.link=await api('/api/link',{method:'POST',body:JSON.stringify({method:S.method,phone:S.phone}),headers:{'Content-Type':'application/json'}});last=JSON.stringify(S.link)}catch(x){S.link={state:'idle',message:x.message}}render()}
+ else if(t.id=='logout'){S.link=await api('/api/logout',{method:'POST'});S.chats=null;render()}
+ else if(t.id=='addf')$('#files').click();
+ else if(t.dataset.rm!==undefined){URL.revokeObjectURL(S.items[+t.dataset.rm].url);S.items.splice(+t.dataset.rm,1);render()}
+ else if(t.dataset.cur!==undefined){S.cur=+t.dataset.cur;render()}
+ else if(t.id=='rc'){S.items[S.cur].crop=null;render()}
+ else if(t.id=='rm3'){S.items[S.cur].audio=null;S.items[S.cur].audioMode='none';render()}
+ else if(t.id=='all'){const on=S.items.some(i=>!i.selected);S.items.forEach(i=>i.selected=on);render()}
+ else if(t.id=='again'){S.items.forEach(i=>URL.revokeObjectURL(i.url));S.items=[];S.cur=0;S.dest=null;S.send=null;go(2)}
+ else if(t.id=='back')go(S.step-1);
+ else if(t.id=='next'){
+  if(S.step==3){const bad=S.items.findIndex(i=>i.audioMode=='file'&&!i.audio);if(bad>=0){S.cur=bad;render();alert('Pilih file audio .mp3 untuk media ini, atau matikan suaranya.');return}}
+  if(S.step==5)return sendAll();
+  if(S.step==2)S.items.forEach(i=>i.selected=true);
+  go(S.step+1)}});
+A.addEventListener('input',e=>{const t=e.target;
+ if(t.id=='ph'){S.phone=t.value;ls('phone',t.value)}
+ else if(t.id=='pk'||t.id=='au'){const k=t.id=='pk'?'pack':'author';S[k]=t.value;ls(k,t.value);$('#next').disabled=!(S.pack.trim()&&S.author.trim()&&S.items.length)}
+ else if(t.id=='q'){S.q=t.value;$('#list').innerHTML=list()}});
+A.addEventListener('change',e=>{const t=e.target,it=S.items[S.cur];
+ if(t.id=='files'){for(const f of t.files){if(f.size>MAXMB*1048576){alert(f.name+' lebih dari '+MAXMB+' MB.');continue}
+   const gif=f.type=='image/gif',vid=f.type.startsWith('video/')||gif;if(!vid&&!f.type.startsWith('image/'))continue;
+   S.items.push({id:++S.seq,file:f,kind:vid?'video':'image',url:URL.createObjectURL(f),crop:null,start:0,end:0,dur:0,audioMode:vid&&!gif?'video':'none',audio:null,selected:true})}t.value='';render()}
+ else if(t.id=='snd'){it.audioMode=t.checked?'video':'none';render()}
+ else if(t.name=='src'){it.audioMode=t.value;render()}
+ else if(t.id=='mp3'){it.audio=t.files[0]||null;it.audioMode=it.audio?'file':(it.kind=='video'?'file':'none');render()}
+ else if(t.dataset.sel!==undefined){S.items[+t.dataset.sel].selected=t.checked;render()}
+ else if(t.name=='t'){const c=(S.chats||[]).find(c=>c.id==t.value);S.dest=c||{id:t.value,name:t.dataset.name||t.value};render();$('#q')?.focus()}});
+render();poll();
+</script></body></html>

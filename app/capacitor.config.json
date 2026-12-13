@@ -1,0 +1,7 @@
+{
+  "appId": "app.stikersuara",
+  "appName": "StikerCuy",
+  "webDir": "www",
+  "server": { "androidScheme": "http", "cleartext": true },
+  "plugins": { "Nodejs": { "startMode": "manual" } }
+}

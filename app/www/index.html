@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StikerCuy</title><link rel="icon" href="logo.png">
+<style>
+body{margin:0;background:#F6F7F5;color:#14201A;font:16px system-ui,sans-serif}main{max-width:440px;margin:0 auto;padding:24px}
+h1{font-size:26px;margin:0 0 8px}pre{background:#fff;border:1px solid #D9DED9;border-radius:12px;padding:12px;font-size:12px;white-space:pre-wrap;min-height:120px}
+button{width:100%;height:52px;border-radius:14px;font:600 16px system-ui;margin-top:10px;border:1px solid #BCC5BF;background:#fff;color:#14201A}button.p{background:#0F5C45;border:0;color:#fff}button:disabled{opacity:.45}
+</style></head><body><main>
+<img src="logo.png" width="72" height="72" alt="" style="border-radius:18px;display:block;margin:8px 0 12px"><h1>StikerCuy</h1><p id="st">Menyiapkan…</p><pre id="log"></pre>
+<button class="p" id="open" disabled>Buka aplikasi</button><button id="diag" disabled>Tes ffmpeg</button>
+</main><script>
+const $=s=>document.querySelector(s),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const log=m=>{$('#log').textContent+=m+'\n'};
+const BASE='http://localhost:3000';
+async function ready(){try{await fetch(BASE+'/api/status',{mode:'no-cors'});return true}catch{return false}}
+(async()=>{
+  try{
+    if(!window.Capacitor||!Capacitor.registerPlugin)throw new Error('Capacitor tidak ditemukan');
+    const Ffmpeg=Capacitor.registerPlugin('Ffmpeg'),Nodejs=Capacitor.registerPlugin('Nodejs');
+    const info=await Ffmpeg.getInfo();
+    log('Layanan ffmpeg: port '+info.port+'\nFolder biner: '+info.binDir);
+    try{await Nodejs.start({env:{FFMPEG_PORT:String(info.port),FFMPEG_TOKEN:info.token,PORT:'3000'}});log('Node.js dimulai')}
+    catch(e){log('Node.js start: '+(e.message||JSON.stringify(e))+' (diabaikan jika sudah berjalan)')}
+    for(let i=0;i<90;i++){if(await ready()){$('#st').textContent='Siap.';log('Server siap');$('#open').disabled=$('#diag').disabled=false;return}await sleep(1000)}
+    throw new Error('Server Node tidak menjawab setelah 90 detik')
+  }catch(e){$('#st').textContent='Gagal memulai';log('ERROR: '+(e.message||JSON.stringify(e)))}
+})();
+$('#open').onclick=()=>location.href=BASE+'/';
+$('#diag').onclick=()=>location.href=BASE+'/diag';
+</script></body></html>

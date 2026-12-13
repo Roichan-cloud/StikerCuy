@@ -1,0 +1,29 @@
+# StikerCuy — APK (Tahap 3, tes kecil / spike)
+
+Tujuan tes ini: membuktikan dua hal sebelum aplikasi penuh dikerjakan.
+1. Node.js (server + Baileys) bisa jalan di dalam aplikasi Android.
+2. ffmpeg bisa dijalankan di Android lewat layanan native (karena `child_process` tidak didukung nodejs-mobile).
+
+## Cara membangun
+1. Buat repo GitHub baru, lalu unggah seluruh isi folder ini (termasuk folder tersembunyi `.github`).
+   Di Termux: `git init && git add -A && git commit -m init && git branch -M main`, lalu
+   `git remote add origin https://github.com/USER/REPO.git && git push -u origin main` (pakai token akses pribadi sebagai kata sandi).
+2. Buka tab **Actions** → **Build StikerCuy APK** → **Run workflow**.
+3. Build pertama lama (±20–40 menit) karena ffmpeg dikompilasi. Hasilnya di-cache untuk build berikutnya.
+4. Unduh artifact **StikerCuy-debug-apk**, ekstrak, pasang `StikerCuy-debug.apk` (izinkan pasang dari sumber tidak dikenal).
+
+## Cara tes di HP
+Buka aplikasi → tunggu "Siap." → tekan **Tes ffmpeg**. Semua baris harus berawalan `OK`.
+Kalau ada `GAGAL` atau layar berhenti di "Gagal memulai", kirim screenshot-nya (dan log langkah Actions yang merah, kalau build gagal).
+
+## Logo & nama
+`logo.png` (root) adalah logo asli. Ikon aplikasi (adaptive icon) dibuat dari logo itu di `app/resources/android-res/` dan dipasang otomatis saat build. Nama aplikasi: **StikerCuy** (`app/capacitor.config.json`).
+
+## Struktur
+- `nodejs/` server + UI web (sama seperti versi Termux) dan `mobile.js` sebagai titik masuk.
+- `app/` proyek Capacitor; `app/native/` kode Java (layanan ffmpeg).
+- `scripts/` pembangun ffmpeg, penambal proyek Android, dan pembangun APK.
+- `.github/workflows/build.yml` alur GitHub Actions.
+
+## Belum ada di tes ini
+Layanan latar belakang (agar tidak dimatikan Android), ikon aplikasi, tanda tangan rilis, dan izin notifikasi.

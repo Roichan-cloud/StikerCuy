@@ -1,0 +1,110 @@
+'use strict';
+// Tes server web dengan Baileys & soket PALSU (ffmpeg asli dipakai, tanpa internet).
+process.env.HUMAN_DELAY = '0';
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const Module = require('node:module');
+const { execFileSync } = require('node:child_process');
+
+const fake = {
+  prepareWAMessageMedia: async (m) => (m.sticker
+    ? { stickerMessage: { __webp: m.sticker, isAnimated: m.isAnimated } }
+    : { audioMessage: { seconds: m.seconds } }),
+  proto: { Message: {
+    encode() {},
+    StickerMessage: { encode: () => ({ finish: () => Buffer.from('s') }) },
+    AudioMessage: { encode: () => ({ finish: () => Buffer.from('a') }) },
+  } },
+};
+const origLoad = Module._load;
+Module._load = function load(request, ...rest) {
+  if (request === '@whiskeysockets/baileys') return fake;
+  return origLoad.call(this, request, ...rest);
+};
+
+const { createApp, parseMultipart, toJid } = require('../server');
+const prep = require('../lib/prep');
+const { JobQueue } = require('../lib/queue');
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'web-'));
+const ffm = (...a) => execFileSync('ffmpeg', ['-y', '-v', 'error', ...a], { stdio: 'ignore' });
+const probe = (f, what) => execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', what, '-of', 'csv=p=0', f]).toString().trim();
+const V = path.join(dir, 'v.mp4'); const SIL = path.join(dir, 's.mp4'); const IMG = path.join(dir, 'i.png'); const AUD = path.join(dir, 'a.mp3');
+ffm('-f', 'lavfi', '-i', 'testsrc=duration=5:size=320x240:rate=15', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=5', '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', V);
+ffm('-f', 'lavfi', '-i', 'testsrc=duration=3:size=320x240:rate=15', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', SIL);
+ffm('-f', 'lavfi', '-i', 'testsrc=size=200x200:rate=1', '-frames:v', '1', IMG);
+try { ffm('-f', 'lavfi', '-i', 'sine=frequency=330:duration=3', '-c:a', 'libmp3lame', AUD); } catch { ffm('-f', 'lavfi', '-i', 'sine=frequency=330:duration=3', AUD); }
+const buf = (f) => fs.readFileSync(f);
+
+(async () => {
+  // prep: crop + trim benar-benar mengubah ukuran dan durasi
+  { const out = await prep.prepare({ buf: buf(V), kind: 'video', crop: { x: 0.25, y: 0.25, w: 0.5, h: 0.5 }, start: 1, end: 4 });
+    const f = path.join(dir, 'o.mp4'); fs.writeFileSync(f, out.buf);
+    assert.strictEqual(probe(f, 'stream=width,height'), '160,120');
+    const dur = parseFloat(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).toString());
+    assert.ok(Math.abs(dur - 3) < 0.4, `durasi ${dur}`);
+    console.log('OK  prep video: crop 160x120, durasi ~3 dtk'); }
+  { const out = await prep.prepare({ buf: buf(IMG), kind: 'image', crop: { x: 0, y: 0, w: 0.5, h: 1 } });
+    const f = path.join(dir, 'o.png'); fs.writeFileSync(f, out.buf);
+    assert.strictEqual(probe(f, 'stream=width,height'), '100,200');
+    console.log('OK  prep foto: crop 100x200'); }
+  { const same = await prep.prepare({ buf: buf(V), kind: 'video', crop: { x: 0, y: 0, w: 1, h: 1 }, start: 0, end: 5 });
+    assert.strictEqual(same.buf.length, buf(V).length); console.log('OK  tanpa perubahan: file dipakai apa adanya'); }
+
+  assert.strictEqual(toJid('0812-3456-7890'), '08123456789 0'.replace(' ', '') + '@s.whatsapp.net');
+  assert.strictEqual(toJid('120363@g.us'), '120363@g.us'); assert.strictEqual(toJid('abc'), null);
+
+  const log = [];
+  const session = {
+    state: 'connected', status: () => ({ state: 'connected' }), chats: async () => [{ id: '1@s.whatsapp.net', name: 'Saya', type: 'chat' }],
+    sock: { sendMessage: async (jid, c) => log.push({ t: 'plain', jid, animated: c.isAnimated }), relayMessage: async (jid) => log.push({ t: 'relay', jid }),
+      presenceSubscribe: async () => {}, sendPresenceUpdate: async () => {}, waUploadToServer: 1 },
+  };
+  const server = createApp({ session, queue: new JobQueue({ concurrency: 1, maxWaiting: 4 }) });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = (fields, files = {}, headers = { 'X-Requested-With': 'sticker-ui' }) => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+    for (const [k, f] of Object.entries(files)) fd.append(k, new Blob([buf(f)]), path.basename(f));
+    return fetch(`${base}/api/send`, { method: 'POST', body: fd, headers }).then(async (r) => ({ code: r.status, body: await r.json() }));
+  };
+  const common = { to: '628111@s.whatsapp.net', pack: 'Koleksi', author: 'Budi' };
+
+  try {
+    assert.strictEqual((await post(common, { visual: IMG }, {})).code, 403); console.log('OK  tanpa header X-Requested-With ditolak');
+    assert.strictEqual((await fetch(`${base}/api/chats`)).status, 200);
+    assert.ok((await fetch(`${base}/`)).headers.get('content-type').includes('text/html'));
+    { const l = await fetch(`${base}/logo.png`); assert.strictEqual(l.headers.get('content-type'), 'image/png'); assert.ok((await l.arrayBuffer()).byteLength > 1000); console.log('OK  logo.png disajikan'); }
+
+    let r = await post({ ...common, kind: 'image', audioMode: 'file' }, { visual: IMG, audio: AUD });
+    assert.strictEqual(r.code, 200, JSON.stringify(r.body)); assert.strictEqual(r.body.sound, true);
+    assert.strictEqual(log.filter((x) => x.t === 'relay').length, 1); console.log('OK  foto + .mp3 → stiker bersuara terkirim');
+
+    r = await post({ ...common, kind: 'video', audioMode: 'video', crop: JSON.stringify({ x: 0.1, y: 0.1, w: 0.6, h: 0.6 }), start: '1', end: '4' }, { visual: V });
+    assert.strictEqual(r.code, 200, JSON.stringify(r.body)); assert.strictEqual(r.body.sound, true);
+    assert.strictEqual(log.filter((x) => x.t === 'relay').length, 2); console.log('OK  video + suara asli (crop & potong durasi) terkirim');
+
+    r = await post({ ...common, kind: 'video', audioMode: 'file' }, { visual: SIL, audio: AUD });
+    assert.strictEqual(r.code, 200, JSON.stringify(r.body)); assert.strictEqual(r.body.sound, true);
+    console.log('OK  video tanpa suara asli + .mp3 sendiri terkirim');
+
+    r = await post({ ...common, kind: 'video', audioMode: 'none' }, { visual: V });
+    assert.strictEqual(r.code, 200, JSON.stringify(r.body)); assert.strictEqual(r.body.sound, false);
+    assert.strictEqual(log.filter((x) => x.t === 'plain').length, 1); console.log('OK  suara dimatikan → stiker animasi biasa');
+
+    r = await post({ ...common, kind: 'image', audioMode: 'none' }, { visual: IMG });
+    assert.strictEqual(r.code, 200); assert.strictEqual(log.filter((x) => x.t === 'plain').length, 2); console.log('OK  foto tanpa audio → stiker biasa');
+
+    r = await post({ ...common, kind: 'video', audioMode: 'video' }, { visual: SIL });
+    assert.strictEqual(r.code, 400); assert.ok(/tidak punya suara/i.test(r.body.error), r.body.error); console.log('OK  video tanpa suara + mode "suara asli" → pesan jelas');
+    assert.strictEqual((await post({ ...common, kind: 'image', audioMode: 'file' }, { visual: IMG })).code, 400);
+    assert.strictEqual((await post({ ...common, kind: 'image', audioMode: 'video' }, { visual: IMG })).code, 400);
+    assert.strictEqual((await post({ ...common, to: 'abc', kind: 'image', audioMode: 'none' }, { visual: IMG })).code, 400);
+    assert.strictEqual((await post({ ...common, author: '', kind: 'image', audioMode: 'none' }, { visual: IMG })).code, 400);
+    console.log('OK  input tidak valid ditolak (audio hilang, tujuan salah, nama kosong)');
+  } finally { server.close(); }
+  console.log('Semua tes web lolos.');
+})().catch((e) => { console.error(e); process.exit(1); });
