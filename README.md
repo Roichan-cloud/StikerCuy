@@ -42,3 +42,6 @@ Android hanya mau meng-update jika kunci tanda tangan sama. Siapkan sekali:
 
 Naikkan angka di file `VERSION` untuk mengganti nomor versi yang tampil (mis. 0.2.0 → 0.3.0). Tanpa secret, build tetap jalan tetapi menghasilkan APK debug.
 Di aplikasi: Pengaturan → Cek pembaruan (butuh repo publik; repo privat tetap bisa diunduh manual dari Releases).
+
+## Paket tersimpan
+Paket yang sudah terkirim disimpan di penyimpanan aplikasi (IndexedDB): metadata + file media asli + pengaturan crop/durasi/suara. Di beranda, **Pakai lagi** langsung membuka pemilih chat (tujuan terakhir sudah terpilih) tanpa upload ulang, dan **Edit** membuka layar edit paket (nama, pembuat, ganti/tambah/hapus media, crop, durasi, suara, lalu Simpan). Menghapus data aplikasi menghapus semua paket tersimpan.

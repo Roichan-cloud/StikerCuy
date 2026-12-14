@@ -72,7 +72,8 @@ function createApp({ session, queue, checkUpdate }) {
     try {
       // Hanya boleh diakses lewat localhost (cegah DNS rebinding) dan lewat halaman ini sendiri (cegah situs lain)
       if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.host || '')) return json(res, 403, { error: 'Host tidak diizinkan.' });
-      const { pathname } = new URL(req.url, 'http://localhost');
+      const reqUrl = new URL(req.url, 'http://localhost');
+      const { pathname } = reqUrl;
       if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
         return res.end(indexHtml());
@@ -113,6 +114,12 @@ function createApp({ session, queue, checkUpdate }) {
         return json(res, 200, session.status());
       }
 
+      if (req.method === 'GET' && pathname === '/api/avatar') {
+        const jid = toJid(reqUrl.searchParams.get('jid'));
+        if (!jid) return json(res, 400, { error: 'Tujuan tidak valid.' });
+        if (session.state !== 'connected') return json(res, 409, { error: 'WhatsApp belum terhubung.' });
+        return json(res, 200, { url: (await session.avatar(jid)) || null });
+      }
       if (req.method === 'GET' && pathname === '/api/chats') {
         try { return json(res, 200, { chats: await session.chats() }); } catch (e) { return json(res, 409, { error: e.message }); }
       }

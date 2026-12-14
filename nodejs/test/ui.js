@@ -32,18 +32,22 @@ const mk = (id, kind, extra = {}) => ({ id, file: { type: kind === 'video' ? 'vi
 const items = [mk(1, 'video'), mk(2, 'image'), mk(3, 'image', { audioMode: 'file', audio: { name: 'lagu.mp3' } })];
 const base = {
   screen: 'home', go() {}, back() {}, link: { state: 'connected', me: '6281234567890:12@s.whatsapp.net' }, items, cur: 0, setCur() {}, focus: 0, setFocus() {}, upd() {}, remove() {}, start() {}, finishEdit() {},
-  pack: 'Koleksi Lucu', author: 'Budi', setPack() {}, setAuthor() {}, packs: [{ name: 'Koleksi Lucu', author: 'Budi', count: 4, sound: 2, dest: 'Keluarga Besar', at: Date.now() - 864e5 }],
+  pack: 'Koleksi Lucu', author: 'Budi', setPack() {}, setAuthor() {}, packs: [{ id: 'p1', name: 'Koleksi Lucu', author: 'Budi', updatedAt: Date.now() - 864e5, dest: { id: '1@g.us', name: 'Keluarga Besar' }, thumbs: [], items: [{ kind: 'image', audioMode: 'none' }, { kind: 'video', audioMode: 'video' }] }],
+  newPack() {}, pickFiles() {}, reuse() {}, editPack() {}, savePack() {}, backEdit() {}, deletePack() {}, replaceFile() {}, editMode: false, ready: true,
   ver: { version: '0.2.0', build: 7 }, rel: null, updBusy: false, checkUpdate() {},
   theme: 'auto', cycleTheme() {}, haptic: true, toggleHaptic() {}, sheet: false, openSheet() {}, closeSheet() {}, q: '', setQ() {}, tab: 'all', setTab() {}, dest: { id: '1@g.us', name: 'Keluarga Besar' },
   chats: [{ id: '1@g.us', name: 'Keluarga Besar', type: 'group' }, { id: '2@s.whatsapp.net', name: 'Dina', type: 'chat' }], runSend() {}, cancelSend() {}, finish() {}, again() {}, logout() {}, welcomed() {},
   send: { rows: [{ kind: 'image', st: 'ok', sound: true, msg: '' }, { kind: 'video', st: 'run', msg: '' }, { kind: 'video', st: 'err', msg: 'ffmpeg gagal' }, { kind: 'image', st: 'wait', msg: '' }] },
 };
 const cases = [
-  ['Splash', 'Splash', {}, 'StikerCuy'], ['Welcome', 'WelcomeScreen', { screen: 'welcome' }, 'Sebelum mulai'], ['Risiko', 'WelcomeScreen', { screen: 'risk' }, 'Mengerti'],
+  ['Splash', 'Splash', { ready: false }, 'Menyiapkan'], ['Splash siap', 'Splash', { ready: true }, 'Siap'], ['Welcome', 'WelcomeScreen', { screen: 'welcome' }, 'Sebelum mulai'], ['Risiko', 'WelcomeScreen', { screen: 'risk' }, 'Mengerti'],
   ['Link', 'Link', { link: { state: 'pairing', code: 'K7QM-4X2P' } }, 'K7QM-4X2P'], ['Link QR', 'Link', { link: { state: 'pairing', qr: 'data:x' } }, 'Tautkan WhatsApp'],
-  ['Home', 'Home', {}, 'Buat paket stiker'], ['Home kosong', 'Home', { packs: [], link: { state: 'idle' } }, 'Belum ada paket'],
+  ['Home', 'Home', {}, 'Pakai lagi'], ['Home edit', 'Home', {}, 'Edit'], ['Home sheet', 'Home', { sheet: true, chats: null }, 'Kirim ke'],
+  ['PackEdit', 'PackEdit', { editMode: true }, 'Edit paket'], ['PackEdit hapus', 'PackEdit', {}, 'Hapus paket'],
+  ['Link putus', 'Link', { link: { state: 'pairing', code: 'K7QM-4X2P', codeAt: Date.now() - 45000, lastClose: { code: 401, label: 'Perangkat dikeluarkan dari WhatsApp', at: Date.now() } } }, 'Terputus terakhir: Perangkat dikeluarkan dari WhatsApp (kode 401)'],
+  ['Link usia kode', 'Link', { link: { state: 'pairing', code: 'K7QM-4X2P', codeAt: Date.now() - 45000 } }, 'Dibuat 00:45 lalu'], ['Home kosong', 'Home', { packs: [], link: { state: 'idle' } }, 'Belum ada paket'],
   ['Editor video', 'Editor', {}, 'Stiker 1 dari 3'], ['Editor foto', 'Editor', { cur: 1 }, 'Foto'], ['Editor foto+mp3', 'Editor', { cur: 2 }, 'Stiker 3 dari 3'],
-  ['Preview', 'Preview', {}, 'Pilih tujuan (3)'], ['Preview nama kosong', 'Preview', { pack: '', author: '' }, 'opsional'], ['Done nama kosong', 'Done', { pack: '', author: '' }, 'Tanpa nama'], ['Preview+sheet', 'Preview', { sheet: true, chats: base.chats }, 'Keluarga Besar'], ['Sheet memuat', 'Sheet', { chats: null }, 'Memuat chat'],
+  ['Preview', 'Preview', {}, 'Pilih tujuan (3)'], ['Preview nama kosong', 'Preview', { pack: '', author: '' }, 'opsional'], ['Done nama kosong', 'Done', { pack: '', author: '' }, 'Tanpa nama'], ['Preview+sheet', 'Preview', { sheet: true, chats: base.chats }, 'Keluarga Besar'], ['Sheet memuat', 'Sheet', { chats: null }, 'Kirim ke'],
   ['Sending', 'Sending', {}, 'Mengirim'], ['Done', 'Done', {}, 'Selesai sebagian'], ['Settings', 'Settings', {}, 'Pengaturan'], ['Settings update', 'Settings', { rel: { newer: true, latest: { build: 9 } } }, 'Tersedia'],
   ['Home banner', 'Home', { rel: { newer: true, latest: { build: 9 } } }, 'Pembaruan tersedia'],
   ['Update tersedia', 'Update', { rel: { newer: true, latest: { build: 9, name: 'StikerCuy 0.2.0 (build 9)', size: 41943040, notes: 'Perbaikan', apk: 'https://x/a.apk', page: 'https://x' } } }, 'Versi baru tersedia'],
@@ -59,4 +63,29 @@ for (const [name, comp, over, expect] of cases) {
 const about = JSON.stringify(E.About(base), (k, v) => (typeof v === 'function' ? undefined : v));
 for (const s of ['https://www.tiktok.com/@ian_officialian', 'https://github.com/Roichan-cloud', 'https://whatsapp.com/channel/0029VbD7gCb11ulO7nHLOy11', '/ian-studio.jpg']) assert.ok(about.includes(s), 'Tentang kurang: ' + s);
 console.log('OK  Tentang berisi nama tim, 3 kontak, dan gambar profil');
-console.log('Semua tes UI lolos.');
+
+const json = (n) => JSON.stringify(n, (k, v) => (typeof v === 'function' ? undefined : v));
+assert.ok(json(E.Sheet({ ...base, chats: null })).includes('"sk"') || json(E.Sheet({ ...base, chats: null })).includes('av sk'), 'skeleton harus tampil saat chat dimuat');
+assert.ok(json(E.Avatar({ id: '1@g.us' })).includes('av sk'), 'avatar awal harus skeleton');
+console.log('OK  skeleton shimmer saat memuat chat dan avatar');
+
+// ---- penyimpanan paket (IndexedDB palsu) ----
+const stores = { packs: new Map(), blobs: new Map() };
+const mkReq = (fn) => { const r = {}; setTimeout(() => { try { r.result = fn(); if (r.onsuccess) r.onsuccess(); } catch (e) { r.error = e; if (r.onerror) r.onerror(); } }, 0); return r; };
+const mkTx = () => { const t = { error: null }; let pend = 0; const track = (fn) => { pend++; return mkReq(() => { try { return fn(); } finally { pend--; if (!pend) setTimeout(() => t.oncomplete && t.oncomplete(), 0); } }); };
+  t.objectStore = (n) => ({ get: (k) => track(() => stores[n].get(k)), getAll: () => track(() => [...stores[n].values()]), put: (v, k) => track(() => { stores[n].set(n === 'packs' ? v.id : k, v); }), delete: (k) => track(() => { stores[n].delete(k); }) }); return t; };
+ctx.indexedDB = { open: () => { const r = {}; setTimeout(() => { r.result = { createObjectStore() {}, transaction: () => mkTx() }; if (r.onupgradeneeded) r.onupgradeneeded(); if (r.onsuccess) r.onsuccess(); }, 0); return r; } };
+(async () => {
+  const DBm = E.DB;
+  const meta = (id, at, keys) => ({ id, name: id, updatedAt: at, dest: null, thumbs: [], items: keys.map((k) => ({ vkey: k, akey: null })) });
+  await DBm.save(meta('a', 1, ['a1', 'a2']), { a1: 'B1', a2: 'B2' }, null);
+  await DBm.save(meta('b', 5, ['b1']), { b1: 'B3' }, null);
+  assert.strictEqual(JSON.stringify((await DBm.list()).map((p) => p.id)), '["b","a"]', 'urut terbaru dulu');
+  assert.strictEqual(JSON.stringify(await DBm.blobs(['a1', 'a2', 'b1'])), '["B1","B2","B3"]');
+  await DBm.touch('a', { dest: { id: 'x', name: 'Dina' } }); const a1 = await DBm.get('a'); assert.strictEqual(a1.dest.name, 'Dina'); assert.ok(a1.updatedAt > 5, 'touch memperbarui waktu');
+  await DBm.save(meta('a', 9, ['a3']), { a3: 'B4' }, await DBm.get('a'));
+  assert.strictEqual(stores.blobs.has('a1'), false, 'file lama yang tidak dipakai dihapus'); assert.strictEqual(stores.blobs.get('a3'), 'B4');
+  await DBm.del('a'); assert.strictEqual(JSON.stringify((await DBm.list()).map((p) => p.id)), '["b"]'); assert.strictEqual(stores.blobs.has('a3'), false);
+  console.log('OK  penyimpanan paket: simpan, urut, ambil file, ubah tujuan, buang file lama, hapus');
+  console.log('Semua tes UI lolos.');
+})().catch((e) => { console.error(e); process.exit(1); });

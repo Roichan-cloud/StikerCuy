@@ -10,6 +10,7 @@ const { Backoff, classifyClose } = require('./reconnect');
 const makeWASocket = baileys.default?.default || baileys.default || baileys.makeWASocket;
 const { useMultiFileAuthState, fetchLatestBaileysVersion } = baileys;
 const SKIP = /@(broadcast|newsletter)$/;
+const CLOSE = { 401: 'Perangkat dikeluarkan dari WhatsApp', 403: 'Akun ditolak atau dibatasi WhatsApp', 408: 'Koneksi kehabisan waktu', 411: 'Versi multi-perangkat tidak cocok', 428: 'Koneksi ditutup', 440: 'Sesi dipakai di perangkat lain', 500: 'Sesi rusak', 503: 'Layanan WhatsApp tidak tersedia', 515: 'WhatsApp meminta koneksi dimulai ulang' };
 
 class WaSession {
   constructor({ authDir = path.join(process.cwd(), 'auth') } = {}) {
@@ -26,6 +27,11 @@ class WaSession {
     this.stableTimer = null;
     this.names = new Map();
     this.groups = { at: 0, list: [] };
+    this.codeAt = null;
+    this.lastClose = null;
+    this.avatars = new Map();
+    this.avPending = new Map();
+    this.avChain = Promise.resolve();
   }
 
   hasSavedLogin() {
@@ -42,7 +48,7 @@ class WaSession {
   async start({ method, phone }) {
     if (this.state === 'connected') return;
     this.stopped = false;
-    this.qr = null; this.code = null; this.message = '';
+    this.qr = null; this.code = null; this.codeAt = null; this.message = '';
     this.pairingNumber = method === 'code' ? String(phone || '').replace(/\D/g, '') : '';
     if (method === 'code' && this.pairingNumber.length < 8) {
       throw new Error('Nomor telepon tidak valid. Pakai kode negara, contoh 628123456789.');
@@ -52,7 +58,7 @@ class WaSession {
   }
 
   status() {
-    return { state: this.state, qr: this.qr, code: this.code, message: this.message, me: this.sock?.user?.id || null };
+    return { state: this.state, qr: this.qr, code: this.code, codeAt: this.codeAt, message: this.message, lastClose: this.lastClose, me: this.sock?.user?.id || null };
   }
 
   put(id, name) {
@@ -82,6 +88,24 @@ class WaSession {
     return out;
   }
 
+  /** URL foto profil (ukuran kecil) atau null. Diantre satu per satu dan di-cache supaya tidak membanjiri WhatsApp. */
+  avatar(jid) {
+    const c = this.avatars.get(jid);
+    if (c && Date.now() - c.at < (c.url ? 3600e3 : 600e3)) return Promise.resolve(c.url);
+    if (this.state !== 'connected' || !this.sock) return Promise.reject(new Error('WhatsApp belum terhubung.'));
+    if (this.avPending.has(jid)) return this.avPending.get(jid);
+    const job = this.avChain.then(async () => {
+      let url = null;
+      try { url = (await this.sock.profilePictureUrl(jid, 'preview')) || null; } catch { url = null; }
+      this.avatars.set(jid, { url, at: Date.now() });
+      await new Promise((r) => setTimeout(r, 250));
+      return url;
+    }).finally(() => this.avPending.delete(jid));
+    this.avChain = job.catch(() => {});
+    this.avPending.set(jid, job);
+    return job;
+  }
+
   dispose(old) {
     if (!old) return;
     for (const ev of ['connection.update', 'messages.upsert', 'creds.update']) { try { old.ev.removeAllListeners(ev); } catch { /* sudah mati */ } }
@@ -96,7 +120,7 @@ class WaSession {
     this.sock = null;
     fs.rmSync(this.authDir, { recursive: true, force: true });
     this.state = 'idle'; this.qr = null; this.code = null; this.message = '';
-    this.names.clear(); this.groups = { at: 0, list: [] };
+    this.names.clear(); this.groups = { at: 0, list: [] }; this.avatars.clear();
   }
 
   scheduleReconnect(reason) {
@@ -146,6 +170,7 @@ class WaSession {
               try {
                 const code = await s.requestPairingCode(this.pairingNumber);
                 this.code = code.match(/.{1,4}/g).join('-');
+                this.codeAt = Date.now();
                 this.state = 'pairing';
               } catch (e) {
                 this.state = 'idle';
@@ -165,6 +190,7 @@ class WaSession {
         if (connection === 'close') {
           clearTimeout(this.stableTimer);
           const status = lastDisconnect?.error?.output?.statusCode;
+          this.lastClose = { code: status ?? null, label: CLOSE[status] || 'Koneksi terputus', at: Date.now() };
           switch (classifyClose(status)) {
             case 'logout':
               this.stopped = true;

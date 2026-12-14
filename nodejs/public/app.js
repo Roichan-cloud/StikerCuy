@@ -26,7 +26,42 @@ async function api(p, o = {}) {
   if (!r.ok) { const e = new Error(j.error || 'Gagal (' + r.status + ')'); e.detail = j.detail; throw e; }
   return j;
 }
+
+/* penyimpanan paket (IndexedDB): metadata di 'packs', file media di 'blobs' */
+const DB = (() => {
+  let p; const has = () => typeof indexedDB !== 'undefined';
+  const open = () => p || (p = new Promise((res, rej) => { if (!has()) { rej(new Error('Penyimpanan tidak tersedia')); return; } const r = indexedDB.open('stikercuy', 1); r.onupgradeneeded = () => { r.result.createObjectStore('packs', { keyPath: 'id' }); r.result.createObjectStore('blobs'); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const rq = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const done = (t) => new Promise((res, rej) => { t.oncomplete = res; t.onerror = t.onabort = () => rej(t.error); });
+  return {
+    list: async () => { const d = await open(); return (await rq(d.transaction('packs').objectStore('packs').getAll())).sort((a, b) => b.updatedAt - a.updatedAt); },
+    get: async (id) => { const d = await open(); return rq(d.transaction('packs').objectStore('packs').get(id)); },
+    blobs: async (keys) => { const d = await open(), s = d.transaction('blobs').objectStore('blobs'); return Promise.all(keys.map((k) => rq(s.get(k)))); },
+    save: async (meta, blobs, old) => {
+      const d = await open(), t = d.transaction(['packs', 'blobs'], 'readwrite'), s = t.objectStore('blobs');
+      for (const [k, b] of Object.entries(blobs)) s.put(b, k);
+      if (old) for (const i of old.items) for (const k of [i.vkey, i.akey]) if (k && !(k in blobs)) s.delete(k);
+      t.objectStore('packs').put(meta); return done(t);
+    },
+    touch: async (id, patch) => { const m = await DB.get(id); if (!m) return; const d = await open(), t = d.transaction('packs', 'readwrite'); t.objectStore('packs').put({ ...m, ...patch, updatedAt: Date.now() }); return done(t); },
+    del: async (id) => { const m = await DB.get(id), d = await open(), t = d.transaction(['packs', 'blobs'], 'readwrite'); if (m) for (const i of m.items) for (const k of [i.vkey, i.akey]) if (k) t.objectStore('blobs').delete(k); t.objectStore('packs').delete(id); return done(t); },
+  };
+})();
+async function thumbOf(it) {
+  try {
+    const S = 96, c = document.createElement('canvas'); c.width = S; c.height = S; const g = c.getContext('2d'); let src, sw, sh;
+    if (isImgEl(it)) { src = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = it.url; }); sw = src.naturalWidth; sh = src.naturalHeight; }
+    else { const v = document.createElement('video'); v.muted = true; v.preload = 'auto'; v.src = it.url; await once(v, 'loadeddata'); v.currentTime = Math.min(it.start + 0.2, Math.max(0, (it.dur || 1) - 0.1)); await once(v, 'seeked'); src = v; sw = v.videoWidth; sh = v.videoHeight; }
+    const cr = it.crop || { x: 0, y: 0, w: 1, h: 1 }, cw = cr.w * sw, ch = cr.h * sh, m = Math.min(cw, ch);
+    g.drawImage(src, cr.x * sw + (cw - m) / 2, cr.y * sh + (ch - m) / 2, m, m, 0, 0, S, S);
+    return c.toDataURL('image/jpeg', 0.7);
+  } catch { return null; }
+}
+const AVC = new Map();
+const avatarUrl = (id) => { if (!AVC.has(id)) AVC.set(id, api('/api/avatar?jid=' + encodeURIComponent(id)).then((r) => r.url || null).catch(() => { AVC.delete(id); return null; })); return AVC.get(id); };
+
 const P = {
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/>',
   shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>', link: '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>', send: '<path d="M3 11l18-8-8 18-2-8-8-2z"/>', plus: '<path d="M12 5v14M5 12h14"/>',
   back: '<path d="M15 5l-7 7 7 7"/>', crop: '<path d="M6 2v14a2 2 0 002 2h14M2 6h14a2 2 0 012 2v14"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -54,9 +89,11 @@ function CropView({ it, box, r }) {
 }
 
 /* ---------- layar ---------- */
-const Splash = () => h('div', { className: 'screen', style: { background: '#02DA2B', alignItems: 'center', justifyContent: 'center', gap: 20 } },
+const Splash = (a) => h('div', { className: 'screen', style: { background: '#02DA2B', alignItems: 'center', justifyContent: 'center', gap: 18, color: '#0A1F12' } },
   h('img', { src: '/logo.png', className: 'logo', alt: '' }), h('h1', { style: { fontSize: 30, color: '#0A1F12' } }, 'StikerCuy'),
-  h('div', { style: { color: '#0A1F12', fontSize: 14 } }, 'Stiker bersuara untuk WhatsApp'));
+  h('div', { style: { fontSize: 14 } }, 'Stiker bersuara untuk WhatsApp'),
+  h('div', { className: 'ring', style: { marginTop: 12 } }),
+  h('div', { style: { fontWeight: 600 } }, a.ready ? 'Siap' : ['Menyiapkan', h('span', { className: 'dots', key: 'd' }, h('i'), h('i'), h('i'))]));
 
 const Welcome = ({ onOk, again }) => {
   const row = (i, t, d) => h('div', { className: 'row', style: { alignItems: 'flex-start', gap: 14 }, key: t }, h('div', { className: 'ico', style: { background: 'var(--card)' } }, Ic(i, 22)),
@@ -66,44 +103,58 @@ const Welcome = ({ onOk, again }) => {
     h('h1', { style: { fontSize: 32, lineHeight: '38px', marginBottom: 28 } }, 'Sebelum mulai'),
     h('div', { className: 'col', style: { gap: 24 } },
       row('link', 'Pakai nomor cadangan', 'StikerCuy menautkan WhatsApp lewat cara tidak resmi, jadi akun bisa dibatasi atau diblokir.'),
-      row('lock', 'Datamu tetap di HP', 'Sesi dan media diproses di perangkat ini dan dihapus setelah terkirim.'),
+      row('lock', 'Datamu tetap di HP', 'Semua diproses di perangkat ini. Paket yang kamu simpan tetap di HP dan bisa dihapus kapan saja.'),
       row('send', 'Kirim ke chat atau grup', 'Pilih tujuan sendiri. Stiker langsung terkirim tanpa paket stiker.'))),
     h('div', { className: 'foot' }, Btn({ onClick: onOk, children: again ? 'Mengerti' : 'Saya mengerti' })));
 };
 
 function Link(a) {
-  const L = a.link, [m, setM] = useState('code'), [ph, setPh] = useState(LS.get('phone')), [err, setErr] = useState('');
+  const L = a.link, [m, setM] = useState('code'), [ph, setPh] = useState(LS.get('phone')), [err, setErr] = useState(''), [now, setNow] = useState(Date.now()), [fresh, setFresh] = useState(false), prev = useRef(null);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    const c = L.code || null; let t = null;
+    if (prev.current && c && c !== prev.current) { setFresh(true); t = setTimeout(() => setFresh(false), 5000); }
+    prev.current = c; return () => { if (t) clearTimeout(t); };
+  }, [L.code]);
   const go = async () => { setErr(''); LS.set('phone', ph); try { await api('/api/link', { method: 'POST', body: JSON.stringify({ method: m, phone: ph }), headers: { 'Content-Type': 'application/json' } }); } catch (e) { setErr(e.message); } };
+  const age = L.codeAt ? Math.max(0, Math.floor((now - L.codeAt) / 1000)) : 0, lc = L.lastClose;
   return h('div', { className: 'screen' }, Top({ t: 'Tautkan WhatsApp', s: 'Seperti menautkan perangkat baru', onBack: a.back }),
     h('div', { className: 'scroll' },
       h('div', { className: 'seg', style: { margin: '8px 0 16px' } }, [['code', 'Kode pairing'], ['qr', 'Pindai QR']].map(([k, l]) => h('button', { key: k, className: m === k ? 'on' : '', onClick: () => setM(k) }, l))),
       m === 'code' ? h('div', null, h('label', { className: 'lbl', htmlFor: 'ph' }, 'Nomor telepon (dengan kode negara)'), h('input', { id: 'ph', className: 'field', type: 'tel', inputMode: 'tel', placeholder: '628123456789', value: ph, onChange: (e) => setPh(e.target.value) })) : null,
       Btn({ k: 'dk', onClick: go, disabled: L.state === 'connecting', children: L.state === 'connecting' ? 'Menghubungkan…' : m === 'code' ? 'Minta kode' : 'Buat QR' }),
-      L.code ? h('div', { className: 'card', style: { textAlign: 'center', marginTop: 16 } }, h('div', { className: 'mut small' }, 'Masukkan kode ini di WhatsApp'), h('div', { className: 'sora', style: { fontSize: 32, letterSpacing: 4, color: 'var(--gd)', margin: '8px 0' } }, L.code), h('div', { className: 'mut small' }, 'Perangkat tertaut › Tautkan perangkat › Tautkan dengan nomor telepon saja')) : null,
+      L.code ? h('div', { className: 'card', style: { textAlign: 'center', marginTop: 16 } }, h('div', { className: 'mut small' }, 'Masukkan kode ini di WhatsApp'), h('div', { className: 'sora', style: { fontSize: 32, letterSpacing: 4, color: 'var(--gd)', margin: '8px 0' } }, L.code),
+        h('div', { className: 'mut small' }, 'Dibuat ' + fmtT(age) + ' lalu. Jika lebih dari 1–2 menit, minta kode baru.'), fresh ? h('div', { className: 'fresh' }, 'Kode diperbarui — pakai kode yang ini') : null,
+        h('div', { className: 'mut small', style: { marginTop: 10 } }, 'Perangkat tertaut › Tautkan perangkat › Tautkan dengan nomor telepon saja')) : null,
       L.qr ? h('div', { className: 'card', style: { marginTop: 16 } }, h('img', { src: L.qr, width: 240, height: 240, className: 'qr', alt: 'Kode QR' })) : null,
-      (err || L.message) ? h('div', { className: 'warnc' }, err || L.message) : null));
+      (err || L.message) ? h('div', { className: 'warnc' }, err || L.message) : null,
+      lc ? h('div', { className: 'card mut small', style: { marginTop: 12 } }, 'Terputus terakhir: ' + lc.label + (lc.code ? ' (kode ' + lc.code + ')' : '') + ' · ' + new Date(lc.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })) : null));
 }
 
-const Nav = ({ on, a }) => h('nav', { className: 'nav' }, [['home', 'Beranda', () => a.go('home', true)], ['plus', 'Buat', a.start], ['gear', 'Pengaturan', () => a.go('settings', true)]].map(([i, l, f], k) =>
+const Nav = ({ on, a }) => h('nav', { className: 'nav' }, [['home', 'Beranda', () => a.go('home', true)], ['plus', 'Buat', a.newPack], ['gear', 'Pengaturan', () => a.go('settings', true)]].map(([i, l, f], k) =>
   h('button', { key: l, className: on === k ? 'on' : '', onClick: f }, h('span', { className: 'pl' }, Ic(i, 22)), l)));
 
 function Home(a) {
   const ok = a.link.state === 'connected';
-  const pack = (p, i) => h('div', { className: 'card row', key: i, style: { padding: 12, gap: 14 } },
-    h('div', { style: { display: 'grid', gridTemplateColumns: '30px 30px', gap: 4 } }, [0, 1, 2, 3].map((j) => h('div', { key: j }, Tile(TINT[(i + j) % 4], 30, 8)))),
-    h('div', { className: 'grow' }, h('div', { style: { fontWeight: 600, fontSize: 16 } }, oneLine(p.name) || 'Paket tanpa nama'), h('div', { className: 'mut small' }, p.count + ' stiker · ' + p.sound + ' bersuara'), h('div', { className: 'mut', style: { fontSize: 12 } }, 'Ke ' + p.dest + ' · ' + ago(p.at))),
-    h('button', { className: 'btn sec', style: { width: 'auto', height: 44, padding: '0 16px', fontSize: 14, borderRadius: 14 }, onClick: () => { a.setPack(p.name || ''); a.setAuthor(p.author || ''); a.start(); } }, 'Pakai lagi'));
+  const pack = (p) => h('div', { className: 'card', key: p.id, style: { padding: 12 } },
+    h('div', { className: 'row', style: { gap: 14 } },
+      h('div', { className: 'tg' }, [0, 1, 2, 3].map((j) => (p.thumbs && p.thumbs[j] ? h('img', { key: j, src: p.thumbs[j], alt: '' }) : h('div', { key: j, className: 'tt', style: { background: TINT[j % 4] } })))),
+      h('div', { className: 'grow' }, h('div', { style: { fontWeight: 600, fontSize: 16 } }, oneLine(p.name) || 'Paket tanpa nama'),
+        h('div', { className: 'mut small' }, p.items.length + ' stiker · ' + p.items.filter((i) => i.audioMode !== 'none').length + ' bersuara'),
+        h('div', { className: 'mut', style: { fontSize: 12 } }, p.dest ? 'Terakhir ke ' + p.dest.name + ' · ' + ago(p.updatedAt) : 'Belum pernah dikirim'))),
+    h('div', { className: 'row', style: { gap: 8, marginTop: 12 } },
+      h('button', { className: 'btn pri sbtn', onClick: () => a.reuse(p) }, 'Pakai lagi'), h('button', { className: 'btn sec sbtn', onClick: () => a.editPack(p) }, 'Edit')));
   return h('div', { className: 'screen' }, h('div', { className: 'scroll', style: { paddingTop: 10 } },
     h('div', { className: 'row' }, h('img', { src: '/logo.png', width: 36, height: 36, style: { borderRadius: 10 }, alt: '' }), h('div', { className: 'sora grow', style: { fontSize: 20 } }, 'StikerCuy'),
       h('button', { className: 'pill', style: { border: 0, color: 'var(--ink)' }, onClick: () => a.go('link') }, h('span', { className: 'dot', style: { background: ok ? 'var(--gd)' : '#C62828' } }), ok ? 'Tertaut' : 'Belum tertaut')),
     h('div', { className: 'cta' }, h('div', { style: { fontWeight: 600, fontSize: 13, marginBottom: 6 } }, 'Mulai dari sini'), h('h2', { style: { fontSize: 28, lineHeight: '34px', marginBottom: 8 } }, 'Buat paket stiker'),
       h('div', { style: { fontSize: 14, marginBottom: 20 } }, 'Foto, video, dan suara jadi stiker bersuara.'),
-      h('button', { className: 'btn dk', style: { width: 'auto', padding: '0 22px', height: 52 }, onClick: a.start }, Ic('plus', 20), ok ? 'Buat sekarang' : 'Tautkan dulu')),
+      h('button', { className: 'btn dk', style: { width: 'auto', padding: '0 22px', height: 52 }, onClick: a.newPack }, Ic('plus', 20), ok ? 'Buat sekarang' : 'Tautkan dulu')),
     a.rel && a.rel.newer ? h('button', { className: 'card row', style: { width: '100%', border: 0, margin: '12px 0 0', textAlign: 'left', color: 'var(--ink)', background: 'var(--soft)', gap: 12 }, onClick: () => a.go('update') },
       Ic('info', 22), h('div', { className: 'grow' }, h('b', null, 'Pembaruan tersedia'), h('div', { className: 'mut small' }, 'Build ' + a.rel.latest.build + ' siap diunduh')), Ic('chev', 18)) : null,
     h('div', { className: 'row', style: { justifyContent: 'space-between', margin: '24px 0 10px' } }, h('h2', { style: { fontSize: 19 } }, 'Paket terakhir')),
-    a.packs.length ? h('div', { className: 'col', style: { gap: 10 } }, a.packs.slice(0, 5).map(pack)) : h('div', { className: 'card mut', style: { fontSize: 14 } }, 'Belum ada paket. Paket yang sudah kamu kirim akan muncul di sini.')),
-    Nav({ on: 0, a }));
+    a.packs.length ? h('div', { className: 'col', style: { gap: 10 } }, a.packs.slice(0, 6).map(pack)) : h('div', { className: 'card mut', style: { fontSize: 14 } }, 'Belum ada paket. Paket yang sudah kamu kirim tersimpan di sini, jadi bisa dipakai lagi tanpa upload ulang.')),
+    Nav({ on: 0, a }), a.sheet ? Sheet(a) : null);
 }
 
 /* ---------- editor ---------- */
@@ -197,24 +248,43 @@ function Editor(a) {
 }
 
 /* ---------- pratinjau & tujuan ---------- */
+function Avatar({ id, size }) {
+  const [st, setSt] = useState({ url: null, ok: false }), ref = useRef(null);
+  useEffect(() => {
+    let dead = false, started = false, io = null;
+    const run = () => { if (started) return; started = true; avatarUrl(id).then((u) => { if (!dead && u) setSt({ url: u, ok: false }); }); };
+    if (typeof IntersectionObserver === 'function' && ref.current) { io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { run(); io.disconnect(); } }); io.observe(ref.current); } else run();
+    return () => { dead = true; if (io) io.disconnect(); };
+  }, [id]);
+  return h('div', { ref, className: 'av' + (st.ok ? '' : ' sk'), style: { width: size || 44, height: size || 44, borderRadius: '50%', flex: 'none' } },
+    st.url ? h('img', { src: st.url, alt: '', referrerPolicy: 'no-referrer', style: { opacity: st.ok ? 1 : 0 }, onLoad: () => setSt((s) => ({ ...s, ok: true })), onError: () => setSt({ url: null, ok: false }) }) : null);
+}
+
 function Sheet(a) {
   const q = a.q.trim().toLowerCase(), digits = q.replace(/\D/g, ''), n = a.items.filter((i) => i.selected).length;
   const list = (a.chats || []).filter((c) => (a.tab === 'all' || c.type === (a.tab === 'group' ? 'group' : 'chat')) && (!q || c.name.toLowerCase().includes(q) || c.id.includes(q)));
   const manual = digits.length >= 8 && !(a.chats || []).some((c) => c.id.startsWith(digits));
   const row = (id, name, sub, key) => h('button', { className: 'crow', key, onClick: () => a.setDest({ id, name }) },
-    h('div', { className: 'av', style: { background: tint(name) } }, initials(name)), h('div', { className: 'grow' }, h('div', { style: { fontWeight: 600 } }, name), h('div', { className: 'mut small' }, sub)),
+    h(Avatar, { id, size: 44 }), h('div', { className: 'grow' }, h('div', { style: { fontWeight: 600 } }, name), h('div', { className: 'mut small' }, sub)),
     h('div', { className: 'rd' + (a.dest && a.dest.id === id ? ' on' : '') }, a.dest && a.dest.id === id ? Ic('check', 16) : null));
+  const skel = (i) => h('div', { className: 'crow', key: 'sk' + i }, h('div', { className: 'av sk', style: { width: 44, height: 44, borderRadius: '50%' } }),
+    h('div', { className: 'grow' }, h('div', { className: 'sk', style: { height: 14, width: '55%', borderRadius: 7 } }), h('div', { className: 'sk', style: { height: 11, width: '35%', borderRadius: 6, marginTop: 8 } })));
   return h('div', null, h('div', { className: 'ov', onClick: a.closeSheet }), h('div', { className: 'sheet' }, h('div', { className: 'grab' }),
     h('h2', { style: { fontSize: 22 } }, 'Kirim ke'), h('div', { className: 'mut small', style: { margin: '2px 0 12px' } }, n + ' stiker' + (oneLine(a.pack) ? ' · ' + oneLine(a.pack) : '')),
     h('input', { className: 'field', style: { borderRadius: 26, marginBottom: 10 }, placeholder: 'Cari chat atau grup, atau ketik nomor', value: a.q, onChange: (e) => a.setQ(e.target.value), 'aria-label': 'Cari' }),
     h('div', { className: 'row', style: { gap: 8, marginBottom: 6 } }, [['all', 'Semua'], ['group', 'Grup'], ['chat', 'Pribadi']].map(([k, l]) => h('button', { key: k, className: 'chip' + (a.tab === k ? ' on' : ''), style: { height: 40 }, onClick: () => a.setTab(k) }, l))),
     h('div', { style: { flex: 1, overflowY: 'auto', overscrollBehavior: 'contain' } },
-      a.chats === null ? h('div', { className: 'mut', style: { padding: 16 } }, 'Memuat chat…') : null,
+      a.chats === null ? [0, 1, 2, 3, 4].map(skel) : null,
       manual ? row(digits + '@s.whatsapp.net', '+' + digits, 'Kirim ke nomor ini (harus punya WhatsApp)', 'manual') : null,
       list.slice(0, 80).map((c) => row(c.id, c.name, c.type === 'group' ? 'Grup' : 'Chat pribadi', c.id)),
       a.chats && !list.length && !manual ? h('div', { className: 'mut', style: { padding: 16 } }, 'Tidak ada yang cocok. Ketik nomor lengkap dengan kode negara.') : null),
     Btn({ onClick: a.runSend, disabled: !a.dest || !n, children: a.dest ? 'Kirim ' + n + ' stiker ke ' + a.dest.name : 'Pilih tujuan' })));
 }
+
+const Fields = (a) => h('div', { className: 'card' },
+  h('label', { className: 'lbl', htmlFor: 'pk' }, 'Nama paket (opsional)'), h('textarea', { id: 'pk', className: 'field area', rows: 2, placeholder: 'Boleh dikosongkan', value: a.pack, onChange: (e) => a.setPack(e.target.value) }),
+  h('label', { className: 'lbl', htmlFor: 'au' }, 'Nama pembuat (opsional)'), h('textarea', { id: 'au', className: 'field area', style: { marginBottom: 0 }, rows: 2, placeholder: 'Boleh dikosongkan', value: a.author, onChange: (e) => a.setAuthor(e.target.value) }),
+  h('div', { className: 'mut small', style: { marginTop: 8 } }, 'Tekan Enter untuk pindah baris. Kolom yang kosong tidak ditulis di stiker.'));
 
 function Preview(a) {
   const sel = a.items.filter((i) => i.selected), f = a.items[a.focus] || sel[0] || a.items[0];
@@ -227,16 +297,13 @@ function Preview(a) {
       h('div', { className: 'cap' }, 'Begini tampilannya di chat'),
       h('div', { className: 'bub' }, h('div', { className: 'in' }, 'Kirim stikernya dong'), h('div', { className: 'out' }, h(CropView, { it: f, box: 96, r: 14 }))),
       h('div', { className: 'cap' }, 'Detail paket'),
-      h('div', { className: 'card' },
-        h('label', { className: 'lbl', htmlFor: 'pk' }, 'Nama paket (opsional)'), h('textarea', { id: 'pk', className: 'field area', rows: 2, placeholder: 'Boleh dikosongkan', value: a.pack, onChange: (e) => a.setPack(e.target.value) }),
-        h('label', { className: 'lbl', htmlFor: 'au' }, 'Nama pembuat (opsional)'), h('textarea', { id: 'au', className: 'field area', style: { marginBottom: 0 }, rows: 2, placeholder: 'Boleh dikosongkan', value: a.author, onChange: (e) => a.setAuthor(e.target.value) }),
-        h('div', { className: 'mut small', style: { marginTop: 8 } }, 'Tekan Enter untuk pindah baris. Kolom yang kosong tidak ditulis di stiker.')),
+      Fields(a),
       h('div', { className: 'cap' }, 'Stiker'),
       h('div', { className: 'row', style: { gap: 12, overflowX: 'auto', padding: '6px 6px 10px' } },
         a.items.map((it, i) => h('div', { key: it.id, style: { position: 'relative', flex: 'none' } },
           h('button', { className: 'th' + (it === f ? ' on' : ''), 'aria-label': 'Lihat stiker ' + (i + 1), onClick: () => a.setFocus(i) }, h(CropView, { it, box: 66, r: 14 })),
           h('button', { className: 'chk' + (it.selected ? ' on' : ''), 'aria-label': it.selected ? 'Batal pilih' : 'Pilih', onClick: () => a.upd(it.id, { selected: !it.selected }) }, it.selected ? Ic('check', 14) : null))),
-        h('button', { className: 'th', 'aria-label': 'Tambah file', onClick: a.start, style: { background: 'var(--chip)', borderRadius: 18, color: 'var(--ink)', display: 'flex', alignItems: 'center', justifyContent: 'center' } }, Ic('plus', 24))),
+        h('button', { className: 'th', 'aria-label': 'Tambah file', onClick: a.pickFiles, style: { background: 'var(--chip)', borderRadius: 18, color: 'var(--ink)', display: 'flex', alignItems: 'center', justifyContent: 'center' } }, Ic('plus', 24))),
       Btn({ k: 'sec', onClick: () => { a.setCur(a.items.indexOf(f)); a.go('editor'); }, children: 'Edit crop & suara stiker ini' })),
     h('div', { className: 'foot' }, Btn({ onClick: a.openSheet, disabled: !sel.length, children: 'Pilih tujuan (' + sel.length + ')' })),
     a.sheet ? Sheet(a) : null);
@@ -269,6 +336,23 @@ function Done(a) {
     h('div', { className: 'foot' }, Btn({ onClick: a.finish, children: 'Selesai' }), Btn({ k: 'sec', onClick: a.again, children: 'Kirim ke chat lain' })));
 }
 
+function PackEdit(a) {
+  const [arm, setArm] = useState(false);
+  return h('div', { className: 'screen' },
+    Top({ t: 'Edit paket', s: a.items.length + ' stiker', onBack: a.backEdit, right: h('button', { className: 'link', onClick: a.savePack }, 'Simpan') }),
+    h('div', { className: 'scroll' }, Fields(a), h('div', { className: 'cap' }, 'Stiker'),
+      h('div', { className: 'g2' }, a.items.map((it, i) => h('div', { key: it.id, className: 'card', style: { padding: 10 } },
+        h('button', { className: 'pk', 'aria-label': 'Edit stiker ' + (i + 1), onClick: () => { a.setCur(i); a.go('editor'); } }, h(CropView, { it, box: 110, r: 14 })),
+        h('div', { className: 'mut small', style: { margin: '8px 2px 6px' } }, (it.kind === 'video' ? 'Video' : 'Foto') + ' · ' + (it.audioMode === 'none' ? 'tanpa suara' : 'bersuara')),
+        h('div', { className: 'row', style: { gap: 8 } },
+          h('button', { className: 'btn sec sbtn', style: { height: 40 }, onClick: () => { a.setCur(i); a.go('editor'); } }, 'Edit'),
+          h('label', { className: 'ibtn sm', 'aria-label': 'Ganti file' }, Ic('image', 20), h('input', { type: 'file', accept: 'image/*,video/*', hidden: true, onChange: (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) a.replaceFile(it.id, f); } })),
+          h('button', { className: 'ibtn sm', 'aria-label': 'Hapus stiker', onClick: () => a.remove(it.id) }, Ic('trash', 20))))),
+        h('button', { className: 'card', style: { border: '2px dashed var(--ln)', background: 'transparent', color: 'var(--gd)', fontWeight: 600, minHeight: 180 }, onClick: a.pickFiles }, Ic('plus', 28), h('div', null, 'Tambah media'))),
+      h('div', { style: { marginTop: 24 } }, Btn({ k: 'sec', onClick: () => (arm ? a.deletePack() : setArm(true)), children: arm ? 'Yakin hapus paket ini?' : 'Hapus paket' }))),
+    h('div', { className: 'foot' }, Btn({ onClick: a.savePack, children: 'Simpan' })));
+}
+
 /* ---------- pengaturan, tentang, diagnostik ---------- */
 function Settings(a) {
   const ok = a.link.state === 'connected', [arm, setArm] = useState(false), names = { auto: 'Otomatis', light: 'Terang', dark: 'Gelap' };
@@ -294,7 +378,7 @@ function About(a) {
     h('div', { className: 'col', style: { alignItems: 'center', padding: '12px 0 8px', textAlign: 'center' } }, h('img', { src: '/logo.png', className: 'logo', style: { width: 96, height: 96, borderRadius: 28 }, alt: '' }),
       h('h1', { style: { fontSize: 26, marginTop: 16 } }, 'StikerCuy'), h('div', { className: 'pill', style: { marginTop: 8 } }, verLabel(a.ver)),
       h('div', { className: 'mut', style: { marginTop: 14, maxWidth: 300 } }, 'Buat stiker bersuara dan kirim langsung ke chat atau grup WhatsApp pilihanmu.')),
-    h('div', { className: 'cap' }, 'Tentang aplikasi'), h('div', { className: 'card', style: { fontSize: 14, lineHeight: '22px' } }, 'StikerCuy mengubah foto, video, dan audio menjadi stiker, lalu mengirimnya langsung ke chat atau grup yang kamu pilih, tanpa perlu membuat paket stiker. Semua diproses di HP kamu, dan file dihapus setelah terkirim.'),
+    h('div', { className: 'cap' }, 'Tentang aplikasi'), h('div', { className: 'card', style: { fontSize: 14, lineHeight: '22px' } }, 'StikerCuy mengubah foto, video, dan audio menjadi stiker, lalu mengirimnya langsung ke chat atau grup yang kamu pilih, tanpa perlu membuat paket stiker. Semua diproses di HP kamu. Paket yang kamu simpan tetap di HP dan bisa dihapus kapan saja; file sementara dihapus setelah terkirim.'),
     h('div', { className: 'cap' }, 'Dibuat oleh'), h('div', { className: 'card' },
       h('div', { className: 'row', style: { gap: 14, paddingBottom: 12 } }, h('img', { src: '/ian-studio.jpg', className: 'ian', style: { width: 64, height: 64, borderRadius: 20 }, alt: 'Logo ' + TEAM }), h('div', null, h('div', { className: 'sora', style: { fontSize: 17 } }, TEAM), h('div', { className: 'mut small' }, 'Pembuat & pengembang'))),
       lk('link', 'TikTok', '@ian_officialian', 'https://www.tiktok.com/@ian_officialian'), lk('link', 'GitHub', 'Roichan-cloud', 'https://github.com/Roichan-cloud'),
@@ -332,7 +416,7 @@ function Update(a) {
 
 /* ---------- aplikasi ---------- */
 const WelcomeScreen = (a) => Welcome({ again: a.screen === 'risk', onOk: a.screen === 'risk' ? a.back : a.welcomed });
-const SCREENS = { splash: Splash, welcome: WelcomeScreen, risk: WelcomeScreen, link: Link, home: Home, editor: Editor, preview: Preview, sending: Sending, done: Done, settings: Settings, about: About, diag: Diag, update: Update };
+const SCREENS = { splash: Splash, welcome: WelcomeScreen, risk: WelcomeScreen, link: Link, home: Home, editor: Editor, preview: Preview, sending: Sending, done: Done, settings: Settings, about: About, diag: Diag, update: Update, packedit: PackEdit };
 
 const loadMeta = (url, isV) => new Promise((res) => {
   const bad = { nw: 1, nh: 1, dur: 0 }, t = setTimeout(() => res(bad), 8000);
@@ -349,42 +433,99 @@ const loadMeta = (url, isV) => new Promise((res) => {
 function App() {
   const [screen, setScreen] = useState('splash'), [link, setLink] = useState({ state: 'idle' }), [linkOk, setLinkOk] = useState(false);
   const [items, setItems] = useState([]), [cur, setCur] = useState(0), [focus, setFocus] = useState(0);
-  const [pack, setPackS] = useState(LS.get('pack')), [author, setAuthorS] = useState(LS.get('author'));
+  const [pack, setPackS] = useState(''), [author, setAuthorS] = useState(''), [packId, setPackId] = useState(null), [editMode, setEditMode] = useState(false), [packs, setPacks] = useState([]);
   const [theme, setTheme] = useState(LS.get('theme', 'auto')), [haptic, setHaptic] = useState(LS.get('haptic', '1') === '1');
-  const [packs, setPacks] = useState(() => { try { return JSON.parse(LS.get('packs', '[]')); } catch { return []; } });
   const [sheet, setSheet] = useState(false), [chats, setChats] = useState(null), [q, setQ] = useState(''), [tab, setTab] = useState('all'), [dest, setDest] = useState(null);
   const [send, setSend] = useState(null), [toastMsg, setToastMsg] = useState(''), [ver, setVer] = useState({ version: 'dev', build: 0 }), [rel, setRel] = useState(null), [updBusy, setUpdBusy] = useState(false);
-  const itemsRef = useRef(items), screenRef = useRef(screen), seq = useRef(0), fileRef = useRef(null), tt = useRef(0), sendRef = useRef({ running: false, cancel: false }), checked = useRef(false);
+  const itemsRef = useRef(items), screenRef = useRef(screen), prevRef = useRef('home'), seq = useRef(0), fileRef = useRef(null), tt = useRef(0), sendRef = useRef({ running: false, cancel: false });
+  const checked = useRef(false), dirty = useRef(false), armRef = useRef(false), resetRef = useRef(null);
   itemsRef.current = items; screenRef.current = screen;
 
   const toast = (m) => { setToastMsg(m); clearTimeout(tt.current); tt.current = setTimeout(() => setToastMsg(''), 3400); };
   const vib = () => { if (haptic && navigator.vibrate) { try { navigator.vibrate(12); } catch { /* abaikan */ } } };
-  const go = (s, replace) => { try { history[replace ? 'replaceState' : 'pushState']({ s }, ''); } catch { /* abaikan */ } setScreen(s); };
+  const go = (s, replace) => { prevRef.current = screenRef.current; try { history[replace ? 'replaceState' : 'pushState']({ s }, ''); } catch { /* abaikan */ } setScreen(s); };
   const back = () => { const s = screenRef.current; history.back(); setTimeout(() => { if (screenRef.current === s) go('home', true); }, 250); };
   const closeSheet = () => history.back();
-  const setPack = (v) => { setPackS(v); LS.set('pack', v); };
-  const setAuthor = (v) => { setAuthorS(v); LS.set('author', v); };
-  const upd = (id, patch) => { if ('selected' in patch) vib(); setItems((p) => p.map((i) => (i.id === id ? { ...i, ...patch } : i))); };
+  const setPack = (v) => { dirty.current = true; setPackS(v); };
+  const setAuthor = (v) => { dirty.current = true; setAuthorS(v); };
+  const refreshPacks = () => DB.list().then(setPacks).catch(() => {});
+  const resetWork = () => {
+    itemsRef.current.forEach((i) => URL.revokeObjectURL(i.url)); itemsRef.current = [];
+    setItems([]); setCur(0); setFocus(0); setDest(null); setSend(null); setPackId(null); setEditMode(false); setPackS(''); setAuthorS(''); dirty.current = false;
+  };
+  resetRef.current = resetWork;
+  const upd = (id, patch) => { if ('selected' in patch) vib(); else dirty.current = true; setItems((p) => p.map((i) => (i.id === id ? { ...i, ...patch } : i))); };
   const remove = (id) => {
     const it = itemsRef.current.find((i) => i.id === id); if (it) URL.revokeObjectURL(it.url);
-    const rest = itemsRef.current.filter((i) => i.id !== id); setItems(rest); setCur((c) => clamp(c, 0, Math.max(0, rest.length - 1))); setFocus(0);
-    if (!rest.length) go('home', true);
+    const rest = itemsRef.current.filter((i) => i.id !== id); dirty.current = true; setItems(rest); setCur((c) => clamp(c, 0, Math.max(0, rest.length - 1))); setFocus(0);
+    if (!rest.length) go(editMode ? 'packedit' : 'home', true);
+  };
+  const makeItem = async (f) => {
+    if (f.size > MAXMB * 1048576) { toast(f.name + ' lebih dari ' + MAXMB + ' MB.'); return null; }
+    const gif = f.type === 'image/gif', vid = f.type.startsWith('video/') || gif;
+    if (!vid && !f.type.startsWith('image/')) { toast(f.name + ' bukan foto atau video.'); return null; }
+    const url = URL.createObjectURL(f), m = await loadMeta(url, f.type.startsWith('video/'));
+    return { id: ++seq.current, file: f, kind: vid ? 'video' : 'image', url, nw: m.nw, nh: m.nh, dur: m.dur, start: 0, end: Math.min(m.dur, MAXV), crop: null, audioMode: vid && !gif ? 'video' : 'none', audio: null, selected: true };
   };
   const addFiles = async (fs) => {
-    const out = [];
-    for (const f of fs) {
-      if (f.size > MAXMB * 1048576) { toast(f.name + ' lebih dari ' + MAXMB + ' MB.'); continue; }
-      const gif = f.type === 'image/gif', vid = f.type.startsWith('video/') || gif;
-      if (!vid && !f.type.startsWith('image/')) continue;
-      const url = URL.createObjectURL(f), m = await loadMeta(url, f.type.startsWith('video/'));
-      out.push({ id: ++seq.current, file: f, kind: vid ? 'video' : 'image', url, nw: m.nw, nh: m.nh, dur: m.dur, start: 0, end: Math.min(m.dur, MAXV), crop: null, audioMode: vid && !gif ? 'video' : 'none', audio: null, selected: true });
-    }
+    const out = []; for (const f of fs) { const it = await makeItem(f); if (it) out.push(it); }
     if (!out.length) return;
-    const first = itemsRef.current.length; setItems((p) => [...p, ...out]); setCur(first); setFocus(first);
+    const first = itemsRef.current.length; dirty.current = true; setItems((p) => [...p, ...out]); setCur(first); setFocus(first);
     if (screenRef.current === 'home') go('editor');
   };
-  const start = () => { if (link.state !== 'connected') { go('link'); return; } if (fileRef.current) fileRef.current.click(); };
+  const replaceFile = async (id, f) => {
+    const n = await makeItem(f); if (!n) return; const old = itemsRef.current.find((i) => i.id === id); if (old) URL.revokeObjectURL(old.url);
+    dirty.current = true; setItems((p) => p.map((i) => (i.id === id ? { ...n, id, selected: i.selected } : i)));
+  };
+  const pickFiles = () => { if (fileRef.current) fileRef.current.click(); };
+  const newPack = () => { if (link.state !== 'connected') { go('link'); return; } resetWork(); pickFiles(); };
   const loadChats = async () => { try { setChats((await api('/api/chats')).chats); } catch (e) { setChats([]); toast(e.message); } };
+
+  /* ---- paket tersimpan ---- */
+  const persistPack = async (opts = {}) => {
+    const its = opts.onlySelected ? itemsRef.current.filter((i) => i.selected) : itemsRef.current;
+    if (!its.length) throw new Error('Paket kosong');
+    const old = packId ? await DB.get(packId) : null, id = packId || 'p' + Date.now().toString(36), stamp = Date.now().toString(36), blobs = {};
+    const metaItems = its.map((it, i) => {
+      const vkey = id + ':' + stamp + ':' + i + ':v'; blobs[vkey] = it.file; let akey = null;
+      if (it.audioMode === 'file' && it.audio) { akey = id + ':' + stamp + ':' + i + ':a'; blobs[akey] = it.audio; }
+      return { kind: it.kind, type: it.file.type, fname: it.file.name, vkey, akey, aname: it.audio ? it.audio.name : '', audioMode: it.audioMode, nw: it.nw, nh: it.nh, dur: it.dur, start: it.start, end: it.end, crop: it.crop };
+    });
+    const thumbs = []; for (const it of its.slice(0, 4)) { const th = await thumbOf(it); if (th) thumbs.push(th); }
+    const meta = { id, name: pack.trim(), author: author.trim(), createdAt: old ? old.createdAt : Date.now(), updatedAt: Date.now(), dest: opts.dest || (old && old.dest) || null, thumbs, items: metaItems };
+    await DB.save(meta, blobs, old); setPackId(id); dirty.current = false; refreshPacks(); return meta;
+  };
+  const loadItems = async (pk) => {
+    const keys = pk.items.flatMap((i) => [i.vkey, i.akey]).filter(Boolean), bl = await DB.blobs(keys), map = {}; keys.forEach((k, n) => { map[k] = bl[n]; });
+    const out = [];
+    for (const i of pk.items) {
+      const b = map[i.vkey]; if (!b) continue;
+      const au = i.akey && map[i.akey] ? new File([map[i.akey]], i.aname || 'audio.mp3', { type: map[i.akey].type || 'audio/mpeg' }) : null;
+      out.push({ id: ++seq.current, file: new File([b], i.fname, { type: i.type }), kind: i.kind, url: URL.createObjectURL(b), nw: i.nw, nh: i.nh, dur: i.dur, start: i.start, end: i.end, crop: i.crop, audioMode: i.audioMode === 'file' && !au ? 'none' : i.audioMode, audio: au, selected: true });
+    }
+    if (!out.length) throw new Error('file paket tidak ditemukan');
+    return out;
+  };
+  const reuse = async (pk) => {
+    if (link.state !== 'connected') { toast('Tautkan WhatsApp dulu.'); go('link'); return; }
+    try {
+      const its = await loadItems(pk); resetWork(); itemsRef.current = its; setItems(its); setPackS(pk.name); setAuthorS(pk.author); setPackId(pk.id); setDest(pk.dest || null); dirty.current = false;
+      history.pushState({ s: 'home', sheet: 1 }, ''); setSheet(true); loadChats();
+    } catch (e) { toast('Gagal memuat paket: ' + e.message); }
+  };
+  const editPack = async (pk) => {
+    try { const its = await loadItems(pk); resetWork(); itemsRef.current = its; setItems(its); setPackS(pk.name); setAuthorS(pk.author); setPackId(pk.id); setEditMode(true); dirty.current = false; go('packedit'); }
+    catch (e) { toast('Gagal memuat paket: ' + e.message); }
+  };
+  const savePack = async () => {
+    try { await persistPack(); toast('Paket tersimpan'); setTimeout(() => { resetWork(); go('home', true); }, 400); } catch (e) { toast('Gagal menyimpan: ' + e.message); }
+  };
+  const deletePack = async () => { try { if (packId) await DB.del(packId); refreshPacks(); resetWork(); go('home', true); toast('Paket dihapus'); } catch (e) { toast('Gagal menghapus: ' + e.message); } };
+  const backEdit = () => {
+    if (dirty.current && !armRef.current) { armRef.current = true; toast('Perubahan belum disimpan. Tekan kembali sekali lagi untuk membuang.'); setTimeout(() => { armRef.current = false; }, 3500); return; }
+    back();
+  };
+
   const openSheet = () => {
     const sel = items.filter((i) => i.selected);
     if (!sel.length) return toast('Pilih minimal satu stiker.');
@@ -412,13 +553,15 @@ function App() {
       push(); if (n < sel.length - 1 && !sendRef.current.cancel) await sleep(1500 + Math.random() * 1500);
     }
     sendRef.current.running = false; push();
-    const ok = rows.filter((r) => r.st === 'ok');
-    if (ok.length) { const np = [{ name: pack.trim(), author: author.trim(), count: ok.length, sound: ok.filter((r) => r.sound).length, dest: dest.name, at: Date.now() }, ...packs].slice(0, 12); setPacks(np); LS.set('packs', JSON.stringify(np)); }
+    if (rows.some((r) => r.st === 'ok')) {
+      try { if (packId && !dirty.current && !editMode) { await DB.touch(packId, { dest }); refreshPacks(); } else await persistPack({ dest, onlySelected: true }); }
+      catch (e) { toast('Paket tidak tersimpan: ' + e.message); }
+    }
     vib(); go('done', true);
   };
-  const finish = () => { itemsRef.current.forEach((i) => URL.revokeObjectURL(i.url)); setItems([]); setCur(0); setFocus(0); setDest(null); setSend(null); go('home', true); };
-  const checkUpdate = async () => { setUpdBusy(true); try { setRel(await api('/api/update')); } catch (e) { setRel({ error: e.message }); } setUpdBusy(false); };
+  const finish = () => { resetWork(); go('home', true); };
   const welcomed = () => { LS.set('welcomed', '1'); go(link.state === 'connected' ? 'home' : 'link', true); };
+  const checkUpdate = async () => { setUpdBusy(true); try { setRel(await api('/api/update')); } catch (e) { setRel({ error: e.message }); } setUpdBusy(false); };
 
   useEffect(() => {
     try { history.replaceState({ s: 'splash' }, ''); } catch { /* abaikan */ }
@@ -426,8 +569,10 @@ function App() {
       if (sendRef.current.running) { history.pushState({ s: 'sending' }, ''); return; }
       let s = (e.state && e.state.s) || 'home';
       if (s === 'splash' || s === 'sending' || s === 'done') s = 'home';
-      if ((s === 'editor' || s === 'preview') && !itemsRef.current.length) s = 'home';
-      setSheet(!!(e.state && e.state.sheet) && s === 'preview'); setScreen(s);
+      if ((s === 'editor' || s === 'preview' || s === 'packedit') && !itemsRef.current.length) s = 'home';
+      const sh = !!(e.state && e.state.sheet) && (s === 'preview' || s === 'home');
+      setSheet(sh); setScreen(s);
+      if (s === 'home' && !sh && itemsRef.current.length) resetRef.current();
     };
     window.addEventListener('popstate', on); return () => window.removeEventListener('popstate', on);
   }, []);
@@ -441,7 +586,7 @@ function App() {
     const t = setTimeout(() => go(LS.get('welcomed') ? 'home' : 'welcome', true), 900); return () => clearTimeout(t);
   }, [screen, linkOk]);
   useEffect(() => { if (screen === 'link' && link.state === 'connected') go('home', true); }, [screen, link.state]);
-  useEffect(() => { api('/api/version').then(setVer).catch(() => {}); }, []);
+  useEffect(() => { api('/api/version').then(setVer).catch(() => {}); refreshPacks(); }, []);
   useEffect(() => { if (screen === 'home' && !checked.current) { checked.current = true; checkUpdate(); } }, [screen]);
   useEffect(() => {
     const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
@@ -450,11 +595,13 @@ function App() {
   }, [theme]);
 
   const a = {
-    screen, go, back, link, items, cur, setCur, focus, setFocus, upd, remove, start, finishEdit: () => { setFocus(cur); go('preview'); },
-    pack, setPack, author, setAuthor, packs, theme, cycleTheme: () => { const n = { auto: 'light', light: 'dark', dark: 'auto' }[theme]; setTheme(n); LS.set('theme', n); },
-    ver, rel, updBusy, checkUpdate,
-    haptic, toggleHaptic: () => { setHaptic(!haptic); LS.set('haptic', haptic ? '0' : '1'); }, sheet, openSheet, closeSheet, chats, q, setQ, tab, setTab, dest, setDest,
-    runSend, send, cancelSend: () => { sendRef.current.cancel = true; }, finish, again: () => { setDest(null); setSend(null); go('preview', true); },
+    screen, go, back, link, ready: linkOk, items, cur, setCur, focus, setFocus, upd, remove, newPack, pickFiles, replaceFile,
+    finishEdit: () => { setFocus(cur); if (editMode || prevRef.current === 'preview') back(); else go('preview'); },
+    pack, setPack, author, setAuthor, packs, editMode, reuse, editPack, savePack, deletePack, backEdit,
+    theme, cycleTheme: () => { const n = { auto: 'light', light: 'dark', dark: 'auto' }[theme]; setTheme(n); LS.set('theme', n); },
+    ver, rel, updBusy, checkUpdate, haptic, toggleHaptic: () => { setHaptic(!haptic); LS.set('haptic', haptic ? '0' : '1'); },
+    sheet, openSheet, closeSheet, chats, q, setQ, tab, setTab, dest, setDest, runSend, send, cancelSend: () => { sendRef.current.cancel = true; },
+    finish, again: () => { setDest(null); setSend(null); go('preview', true); },
     logout: async () => { try { await api('/api/logout', { method: 'POST' }); setChats(null); } catch (e) { toast(e.message); } }, welcomed,
   };
   const Comp = SCREENS[screen] || Home;
@@ -463,6 +610,6 @@ function App() {
     toastMsg ? h('div', { className: 'toast', role: 'status' }, toastMsg) : null);
 }
 
-if (window.__SC_TEST) { window.__SC_TEST.exp = { Splash, WelcomeScreen, Link, Home, Editor, Preview, Sheet, Sending, Done, Settings, About, Diag, Update, CropView, Filmstrip, Stage, App }; return; }
+if (window.__SC_TEST) { window.__SC_TEST.exp = { Splash, WelcomeScreen, Link, Home, Editor, Preview, Sheet, Sending, Done, Settings, About, Diag, Update, PackEdit, Avatar, Fields, DB, CropView, Filmstrip, Stage, App }; return; }
 ReactDOM.createRoot(root).render(h(App));
 })();
