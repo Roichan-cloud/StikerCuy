@@ -80,6 +80,7 @@ const buf = (f) => fs.readFileSync(f);
     { const a = await fetch(`${base}/app.js`); assert.ok((a.headers.get('content-type') || '').includes('javascript')); const c = await fetch(`${base}/app.css`); assert.strictEqual(c.status, 200); console.log('OK  app.js & app.css disajikan'); }
     { const t = await fetch(`${base}/..%2Fserver.js`); assert.notStrictEqual(t.status, 200); const t2 = await fetch(`${base}/vendor/../../server.js`); assert.notStrictEqual(t2.status, 200); console.log('OK  path traversal ditolak'); }
     { const d = await (await fetch(`${base}/api/diag`)).json(); assert.ok(/ffmpeg -version/.test(d.text)); const g = await (await fetch(`${base}/api/logtext`)).json(); assert.ok(typeof g.text === 'string'); console.log('OK  /api/diag & /api/logtext'); }
+    { const v = await (await fetch(`${base}/api/version`)).json(); assert.ok(v.version); const u = await (await fetch(`${base}/api/update`)).json(); assert.ok(u.error || u.current); console.log('OK  /api/version & /api/update'); }
     { const j = await fetch(`${base}/ian-studio.jpg`); assert.strictEqual(j.headers.get('content-type'), 'image/jpeg'); console.log('OK  gambar IAN STUDIO disajikan'); }
     { const l = await fetch(`${base}/logo.png`); assert.strictEqual(l.headers.get('content-type'), 'image/png'); assert.ok((await l.arrayBuffer()).byteLength > 1000); console.log('OK  logo.png disajikan'); }
 

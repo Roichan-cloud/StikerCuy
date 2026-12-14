@@ -4,7 +4,7 @@
 const root = document.getElementById('root');
 if (!window.React || !window.ReactDOM) { root.textContent = 'React belum terpasang. Jalankan scripts/prepare-ui.sh.'; return; }
 const { createElement: h, useState, useEffect, useRef } = React;
-const VERSION = '0.1.0', TEAM = 'IAN STUDIO LOCALIZE', MAXMB = 64, MAXV = 8;
+const TEAM = 'IAN STUDIO LOCALIZE', MAXMB = 64, MAXV = 8;
 const TINT = ['#F4B942', '#2EC4B6', '#7C6CF0', '#F07C9B'];
 const LS = {
   get: (k, d = '') => { try { const v = localStorage.getItem('sc.' + k); return v === null ? d : v; } catch { return d; } },
@@ -17,6 +17,7 @@ const fmtT = (t) => { t = Math.max(0, t); return String(Math.floor(t / 60)).padS
 const ago = (at) => { const d = Math.floor((Date.now() - at) / 864e5); return d <= 0 ? 'hari ini' : d === 1 ? 'kemarin' : d < 7 ? d + ' hari lalu' : 'minggu lalu'; };
 const initials = (n) => ((String(n).match(/[\p{L}\p{N}]/gu) || ['#']).slice(0, 2).join('') || '#').toUpperCase();
 const tint = (s) => TINT[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % 4];
+const verLabel = (v) => 'Versi ' + ((v && v.version) || 'dev') + (v && v.build ? ' · build ' + v.build : '');
 const oneLine = (s) => String(s || '').replace(/\s*\n\s*/g, ' ').trim();
 const isImgEl = (it) => it.file.type.startsWith('image/');
 async function api(p, o = {}) {
@@ -98,6 +99,8 @@ function Home(a) {
     h('div', { className: 'cta' }, h('div', { style: { fontWeight: 600, fontSize: 13, marginBottom: 6 } }, 'Mulai dari sini'), h('h2', { style: { fontSize: 28, lineHeight: '34px', marginBottom: 8 } }, 'Buat paket stiker'),
       h('div', { style: { fontSize: 14, marginBottom: 20 } }, 'Foto, video, dan suara jadi stiker bersuara.'),
       h('button', { className: 'btn dk', style: { width: 'auto', padding: '0 22px', height: 52 }, onClick: a.start }, Ic('plus', 20), ok ? 'Buat sekarang' : 'Tautkan dulu')),
+    a.rel && a.rel.newer ? h('button', { className: 'card row', style: { width: '100%', border: 0, margin: '12px 0 0', textAlign: 'left', color: 'var(--ink)', background: 'var(--soft)', gap: 12 }, onClick: () => a.go('update') },
+      Ic('info', 22), h('div', { className: 'grow' }, h('b', null, 'Pembaruan tersedia'), h('div', { className: 'mut small' }, 'Build ' + a.rel.latest.build + ' siap diunduh')), Ic('chev', 18)) : null,
     h('div', { className: 'row', style: { justifyContent: 'space-between', margin: '24px 0 10px' } }, h('h2', { style: { fontSize: 19 } }, 'Paket terakhir')),
     a.packs.length ? h('div', { className: 'col', style: { gap: 10 } }, a.packs.slice(0, 5).map(pack)) : h('div', { className: 'card mut', style: { fontSize: 14 } }, 'Belum ada paket. Paket yang sudah kamu kirim akan muncul di sini.')),
     Nav({ on: 0, a }));
@@ -280,7 +283,7 @@ function Settings(a) {
       row('Tema', chevv(names[a.theme]), a.cycleTheme),
       h('div', { className: 'sr', key: 'h' }, h('b', null, 'Getar saat memilih'), h('button', { className: 'sw' + (a.haptic ? ' on' : ''), role: 'switch', 'aria-checked': a.haptic, 'aria-label': 'Getar saat memilih', onClick: a.toggleHaptic }, h('i')))),
     h('div', { className: 'cap' }, 'Lanjutan'), h('div', { className: 'card', style: { padding: '0 18px' } },
-      row('Diagnostik', chevv('Tes ffmpeg & log'), () => a.go('diag')), row('Risiko akun', chevv('Baca'), () => a.go('risk')), row('Tentang', chevv('Versi ' + VERSION), () => a.go('about')))),
+      row('Cek pembaruan', chevv(a.rel && a.rel.newer ? 'Tersedia' : verLabel(a.ver)), () => a.go('update')), row('Diagnostik', chevv('Tes ffmpeg & log'), () => a.go('diag')), row('Risiko akun', chevv('Baca'), () => a.go('risk')), row('Tentang', chevv(verLabel(a.ver)), () => a.go('about')))),
     Nav({ on: 2, a }));
 }
 
@@ -289,7 +292,7 @@ function About(a) {
   const lk = (i, t, v, href) => h('a', { className: 'lrow', key: t, href, rel: 'noopener' }, h('div', { className: 'ico' }, Ic(i, 20)), h('div', { className: 'grow' }, h('div', { style: { fontWeight: 600 } }, t), h('div', { className: 'mut small' }, v)), Ic('chev', 18));
   return h('div', { className: 'screen' }, Top({ t: 'Tentang', s: 'StikerCuy', onBack: a.back }), h('div', { className: 'scroll' },
     h('div', { className: 'col', style: { alignItems: 'center', padding: '12px 0 8px', textAlign: 'center' } }, h('img', { src: '/logo.png', className: 'logo', style: { width: 96, height: 96, borderRadius: 28 }, alt: '' }),
-      h('h1', { style: { fontSize: 26, marginTop: 16 } }, 'StikerCuy'), h('div', { className: 'pill', style: { marginTop: 8 } }, 'Versi ' + VERSION + ' · build 1'),
+      h('h1', { style: { fontSize: 26, marginTop: 16 } }, 'StikerCuy'), h('div', { className: 'pill', style: { marginTop: 8 } }, verLabel(a.ver)),
       h('div', { className: 'mut', style: { marginTop: 14, maxWidth: 300 } }, 'Buat stiker bersuara dan kirim langsung ke chat atau grup WhatsApp pilihanmu.')),
     h('div', { className: 'cap' }, 'Tentang aplikasi'), h('div', { className: 'card', style: { fontSize: 14, lineHeight: '22px' } }, 'StikerCuy mengubah foto, video, dan audio menjadi stiker, lalu mengirimnya langsung ke chat atau grup yang kamu pilih, tanpa perlu membuat paket stiker. Semua diproses di HP kamu, dan file dihapus setelah terkirim.'),
     h('div', { className: 'cap' }, 'Dibuat oleh'), h('div', { className: 'card' },
@@ -310,9 +313,26 @@ function Diag(a) {
     txt ? h('div', { className: 'pre' }, txt) : null));
 }
 
+function Update(a) {
+  useEffect(() => { if (!a.rel && !a.relBusy) a.checkUpdate(); }, []);
+  const u = a.rel; let body;
+  if (a.relBusy || !u) body = h('div', { className: 'card row', style: { gap: 14 } }, h('div', { className: 'sp' }), h('div', null, 'Memeriksa pembaruan…'));
+  else if (u.error) body = h('div', { className: 'warnc' }, u.error);
+  else if (u.newer) body = h('div', null,
+    h('div', { className: 'card' }, h('div', { className: 'sora', style: { fontSize: 20 } }, 'Versi baru tersedia'),
+      h('div', { className: 'mut small', style: { marginTop: 4 } }, u.latest.name + (u.latest.size ? ' · ' + Math.round(u.latest.size / 1048576) + ' MB' : '')),
+      u.latest.notes ? h('div', { style: { marginTop: 12, fontSize: 14, whiteSpace: 'pre-wrap', lineHeight: '20px' } }, u.latest.notes) : null),
+    h('div', { className: 'mut small', style: { margin: '14px 4px' } }, 'Setelah selesai diunduh, buka filenya lalu pilih Perbarui. Data dan tautan WhatsApp tetap ada.'),
+    h('a', { className: 'btn pri', href: u.latest.apk }, 'Unduh pembaruan'));
+  else body = h('div', { className: 'card row', style: { gap: 14 } }, h('div', { className: 'ok' }, Ic('check', 16)), h('div', null, h('b', null, 'Sudah versi terbaru'), h('div', { className: 'mut small' }, verLabel(a.ver))));
+  return h('div', { className: 'screen' }, Top({ t: 'Pembaruan', s: verLabel(a.ver), onBack: a.back }), h('div', { className: 'scroll' }, body),
+    h('div', { className: 'foot' }, Btn({ k: 'sec', onClick: a.checkUpdate, disabled: a.relBusy, children: 'Periksa lagi' }),
+      u && u.latest && u.latest.page ? h('a', { className: 'btn txt', href: u.latest.page }, 'Buka halaman rilis') : null));
+}
+
 /* ---------- aplikasi ---------- */
 const WelcomeScreen = (a) => Welcome({ again: a.screen === 'risk', onOk: a.screen === 'risk' ? a.back : a.welcomed });
-const SCREENS = { splash: Splash, welcome: WelcomeScreen, risk: WelcomeScreen, link: Link, home: Home, editor: Editor, preview: Preview, sending: Sending, done: Done, settings: Settings, about: About, diag: Diag };
+const SCREENS = { splash: Splash, welcome: WelcomeScreen, risk: WelcomeScreen, link: Link, home: Home, editor: Editor, preview: Preview, sending: Sending, done: Done, settings: Settings, about: About, diag: Diag, update: Update };
 
 const loadMeta = (url, isV) => new Promise((res) => {
   const bad = { nw: 1, nh: 1, dur: 0 }, t = setTimeout(() => res(bad), 8000);
@@ -333,8 +353,8 @@ function App() {
   const [theme, setTheme] = useState(LS.get('theme', 'auto')), [haptic, setHaptic] = useState(LS.get('haptic', '1') === '1');
   const [packs, setPacks] = useState(() => { try { return JSON.parse(LS.get('packs', '[]')); } catch { return []; } });
   const [sheet, setSheet] = useState(false), [chats, setChats] = useState(null), [q, setQ] = useState(''), [tab, setTab] = useState('all'), [dest, setDest] = useState(null);
-  const [send, setSend] = useState(null), [toastMsg, setToastMsg] = useState('');
-  const itemsRef = useRef(items), screenRef = useRef(screen), seq = useRef(0), fileRef = useRef(null), tt = useRef(0), sendRef = useRef({ running: false, cancel: false });
+  const [send, setSend] = useState(null), [toastMsg, setToastMsg] = useState(''), [ver, setVer] = useState({ version: 'dev', build: 0 }), [rel, setRel] = useState(null), [updBusy, setUpdBusy] = useState(false);
+  const itemsRef = useRef(items), screenRef = useRef(screen), seq = useRef(0), fileRef = useRef(null), tt = useRef(0), sendRef = useRef({ running: false, cancel: false }), checked = useRef(false);
   itemsRef.current = items; screenRef.current = screen;
 
   const toast = (m) => { setToastMsg(m); clearTimeout(tt.current); tt.current = setTimeout(() => setToastMsg(''), 3400); };
@@ -397,6 +417,7 @@ function App() {
     vib(); go('done', true);
   };
   const finish = () => { itemsRef.current.forEach((i) => URL.revokeObjectURL(i.url)); setItems([]); setCur(0); setFocus(0); setDest(null); setSend(null); go('home', true); };
+  const checkUpdate = async () => { setUpdBusy(true); try { setRel(await api('/api/update')); } catch (e) { setRel({ error: e.message }); } setUpdBusy(false); };
   const welcomed = () => { LS.set('welcomed', '1'); go(link.state === 'connected' ? 'home' : 'link', true); };
 
   useEffect(() => {
@@ -420,6 +441,8 @@ function App() {
     const t = setTimeout(() => go(LS.get('welcomed') ? 'home' : 'welcome', true), 900); return () => clearTimeout(t);
   }, [screen, linkOk]);
   useEffect(() => { if (screen === 'link' && link.state === 'connected') go('home', true); }, [screen, link.state]);
+  useEffect(() => { api('/api/version').then(setVer).catch(() => {}); }, []);
+  useEffect(() => { if (screen === 'home' && !checked.current) { checked.current = true; checkUpdate(); } }, [screen]);
   useEffect(() => {
     const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
     const ap = () => document.documentElement.setAttribute('data-theme', theme === 'dark' || (theme === 'auto' && mq && mq.matches) ? 'dark' : 'light');
@@ -429,6 +452,7 @@ function App() {
   const a = {
     screen, go, back, link, items, cur, setCur, focus, setFocus, upd, remove, start, finishEdit: () => { setFocus(cur); go('preview'); },
     pack, setPack, author, setAuthor, packs, theme, cycleTheme: () => { const n = { auto: 'light', light: 'dark', dark: 'auto' }[theme]; setTheme(n); LS.set('theme', n); },
+    ver, rel, updBusy, checkUpdate,
     haptic, toggleHaptic: () => { setHaptic(!haptic); LS.set('haptic', haptic ? '0' : '1'); }, sheet, openSheet, closeSheet, chats, q, setQ, tab, setTab, dest, setDest,
     runSend, send, cancelSend: () => { sendRef.current.cancel = true; }, finish, again: () => { setDest(null); setSend(null); go('preview', true); },
     logout: async () => { try { await api('/api/logout', { method: 'POST' }); setChats(null); } catch (e) { toast(e.message); } }, welcomed,
@@ -439,6 +463,6 @@ function App() {
     toastMsg ? h('div', { className: 'toast', role: 'status' }, toastMsg) : null);
 }
 
-if (window.__SC_TEST) { window.__SC_TEST.exp = { Splash, WelcomeScreen, Link, Home, Editor, Preview, Sheet, Sending, Done, Settings, About, Diag, CropView, Filmstrip, Stage, App }; return; }
+if (window.__SC_TEST) { window.__SC_TEST.exp = { Splash, WelcomeScreen, Link, Home, Editor, Preview, Sheet, Sending, Done, Settings, About, Diag, Update, CropView, Filmstrip, Stage, App }; return; }
 ReactDOM.createRoot(root).render(h(App));
 })();

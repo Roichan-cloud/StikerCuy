@@ -34,6 +34,13 @@ jobs:
     name: Bangun APK
     needs: ffmpeg
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -49,10 +56,20 @@ jobs:
           java-version: 21
       - name: Terima lisensi Android SDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-      - name: Bangun APK debug
+      - name: Bangun APK
+        id: build
         run: bash scripts/build-apk.sh
-      - uses: actions/upload-artifact@v4
+      - name: Unggah APK sebagai artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: StikerCuy-debug-apk
-          path: dist/StikerCuy-debug.apk
+          name: StikerCuy-apk
+          path: ${{ steps.build.outputs.apk }}
           if-no-files-found: error
+      - name: Terbitkan rilis (hanya APK bertanda tangan tetap)
+        if: steps.build.outputs.signed == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ steps.build.outputs.build }}
+          name: StikerCuy ${{ steps.build.outputs.version }} (build ${{ steps.build.outputs.build }})
+          files: ${{ steps.build.outputs.apk }}
+          generate_release_notes: true

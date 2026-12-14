@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Membangun APK debug. Dijalankan dari root repo (lihat .github/workflows/build.yml).
+# Membangun APK. Jika secret keystore ada: APK rilis bertanda tangan tetap (bisa di-update tanpa hapus aplikasi); jika tidak: APK debug. Dijalankan dari root repo (lihat .github/workflows/build.yml).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FFOUT="${FFMPEG_OUT:-$ROOT/ffmpeg-out}"
@@ -18,6 +18,13 @@ npm ls @capacitor/core @capacitor/android @capacitor/cli @capawesome/capacitor-n
 
 echo "== UI (React + font) =="
 bash "$ROOT/scripts/prepare-ui.sh"
+
+echo "== Versi =="
+VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
+BUILD="${GITHUB_RUN_NUMBER:-1}"
+printf '{"version":"%s","build":%s,"repo":"%s"}\n' "$VERSION" "$BUILD" "${GITHUB_REPOSITORY:-}" > "$ROOT/nodejs/version.json"
+cat "$ROOT/nodejs/version.json"
+export VERSION_CODE="$BUILD" VERSION_NAME="$VERSION"
 
 echo "== Proyek Node.js =="
 rm -rf www/nodejs && mkdir -p www/nodejs
@@ -41,7 +48,28 @@ npx cap sync android
 echo "== Gradle =="
 cd android
 chmod +x gradlew
-./gradlew assembleDebug --no-daemon --stacktrace
 mkdir -p "$ROOT/dist"
-cp app/build/outputs/apk/debug/app-debug.apk "$ROOT/dist/StikerCuy-debug.apk"
+SIGNED=false
+if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ] && [ -n "${KEY_ALIAS:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
+  echo "Secret keystore ditemukan: membangun APK rilis bertanda tangan tetap."
+  KS="$(mktemp --suffix=.jks)"
+  echo "$KEYSTORE_BASE64" | base64 -d > "$KS"
+  ./gradlew assembleRelease --no-daemon --stacktrace
+  UNSIGNED="$(ls app/build/outputs/apk/release/*.apk | head -1)"
+  BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+  OUT="$ROOT/dist/StikerCuy-$VERSION-build$BUILD.apk"
+  "$BT/zipalign" -p -f 4 "$UNSIGNED" "$ROOT/dist/aligned.apk"
+  "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$OUT" "$ROOT/dist/aligned.apk"
+  "$BT/apksigner" verify --print-certs "$OUT" | grep -E "Signer #1 certificate (SHA-256|DN)" || true
+  rm -f "$KS" "$ROOT/dist/aligned.apk" "$OUT.idsig"
+  SIGNED=true
+else
+  echo "PERINGATAN: secret keystore belum diatur. Membangun APK debug (tidak bisa di-update tanpa hapus aplikasi lama)."
+  ./gradlew assembleDebug --no-daemon --stacktrace
+  OUT="$ROOT/dist/StikerCuy-debug.apk"
+  cp app/build/outputs/apk/debug/app-debug.apk "$OUT"
+fi
 ls -lh "$ROOT/dist"
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+  { echo "signed=$SIGNED"; echo "apk=dist/$(basename "$OUT")"; echo "version=$VERSION"; echo "build=$BUILD"; } >> "$GITHUB_OUTPUT"
+fi

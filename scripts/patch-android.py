@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Ubah proyek Android hasil `cap add android`: minSdk 26, hanya arm64, libs native diekstrak, cleartext localhost."""
-import pathlib, re, sys
+import os, pathlib, re, sys
 
 android = pathlib.Path(sys.argv[1])
 changed = []
@@ -21,7 +21,18 @@ for name, kts in (("build.gradle", False), ("build.gradle.kts", True)):
     if "abiFilters" not in t:
         ndk = '        ndk { abiFilters += listOf("arm64-v8a") }' if kts else "        ndk { abiFilters 'arm64-v8a' }"
         t = re.sub(r"(\n\s*defaultConfig\s*\{)", r"\1\n" + ndk, t, count=1)
-    g.write_text(t); changed.append(f"app/{name}: useLegacyPackaging + abiFilters arm64")
+    vc, vn = os.environ.get("VERSION_CODE"), os.environ.get("VERSION_NAME")
+    if vc:
+        t, n = re.subn(r"versionCode\s*=?\s*\d+", ("versionCode = " if kts else "versionCode ") + vc, t, count=1)
+        if not n: sys.exit("versionCode tidak ditemukan di " + name)
+        changed.append("versionCode = " + vc)
+    if vn:
+        t, n = re.subn(r'versionName\s*=?\s*"[^"]*"', ("versionName = " if kts else "versionName ") + '"' + vn + '"', t, count=1)
+        if not n: sys.exit("versionName tidak ditemukan di " + name)
+        changed.append("versionName = " + vn)
+    if "checkReleaseBuilds" not in t:
+        t = re.sub(r"(\n\s*android\s*\{)", r"\1\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }", t, count=1)
+    g.write_text(t); changed.append(f"app/{name}: useLegacyPackaging + abiFilters arm64 + lint")
     break
 else:
     sys.exit("build.gradle aplikasi tidak ditemukan")

@@ -8,3 +8,6 @@ auth/
 nodejs/public/vendor/
 nodejs/public/fonts/
 ui/node_modules/
+*.jks
+keystore.b64
+nodejs/version.json

@@ -63,7 +63,8 @@ function toJid(v) {
 }
 const clean = (v) => String(v || '').replace(/\r\n?/g, '\n').trim(); // boleh kosong, tanpa batas karakter; baris baru dipertahankan
 
-function createApp({ session, queue }) {
+function createApp({ session, queue, checkUpdate }) {
+  const updateCheck = checkUpdate || require('./lib/update').checkUpdate;
   const { makeAndSend } = require('./lib/soundSticker');
   const indexHtml = () => fs.readFileSync(path.join(__dirname, 'public', 'index.html'));
 
@@ -96,6 +97,8 @@ function createApp({ session, queue }) {
       if (req.method === 'POST' && req.headers['x-requested-with'] !== 'sticker-ui') return json(res, 403, { error: 'Ditolak.' });
 
       if (req.method === 'GET' && pathname === '/api/status') return json(res, 200, session.status());
+      if (req.method === 'GET' && pathname === '/api/version') return json(res, 200, require('./lib/update').readVersion());
+      if (req.method === 'GET' && pathname === '/api/update') return json(res, 200, await updateCheck());
       if (req.method === 'GET' && pathname === '/api/diag') return json(res, 200, { text: await require('./lib/diag').diag() });
       if (req.method === 'GET' && pathname === '/api/logtext') return json(res, 200, { text: require('./lib/logbuf').text() });
 

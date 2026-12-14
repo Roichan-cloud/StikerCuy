@@ -31,3 +31,14 @@ UI ditulis dengan React (UMD, tanpa bundler) di `nodejs/public/app.js` + `app.cs
 
 ## Belum ada di tes ini
 Layanan latar belakang (agar tidak dimatikan Android), ikon aplikasi, tanda tangan rilis, dan izin notifikasi.
+
+## Update tanpa hapus aplikasi (rilis bertanda tangan tetap)
+Android hanya mau meng-update jika kunci tanda tangan sama. Siapkan sekali:
+1. Di Termux: `pkg install openjdk-17`, lalu `bash scripts/make-keystore.sh`.
+2. **Cadangkan `stikercuy-release.jks`** (mis. ke Google Drive). Jika hilang, aplikasi tidak bisa di-update lagi.
+3. GitHub → repo → Settings → Secrets and variables → Actions → buat 4 secret: `KEYSTORE_BASE64` (isi `keystore.b64`), `KEYSTORE_PASSWORD`, `KEY_ALIAS` (= `stikercuy`), `KEY_PASSWORD`.
+4. Jalankan build. Jika secret lengkap, APK ditandatangani kunci tetap, `versionCode` naik otomatis (nomor run), dan APK diterbitkan di **Releases** (tag `build-N`).
+5. Pemasangan pertama setelah ini tetap perlu menghapus aplikasi lama sekali (kuncinya beda). Setelah itu cukup pasang APK baru di atasnya.
+
+Naikkan angka di file `VERSION` untuk mengganti nomor versi yang tampil (mis. 0.2.0 → 0.3.0). Tanpa secret, build tetap jalan tetapi menghasilkan APK debug.
+Di aplikasi: Pengaturan → Cek pembaruan (butuh repo publik; repo privat tetap bisa diunduh manual dari Releases).

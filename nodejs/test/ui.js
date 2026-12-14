@@ -33,6 +33,7 @@ const items = [mk(1, 'video'), mk(2, 'image'), mk(3, 'image', { audioMode: 'file
 const base = {
   screen: 'home', go() {}, back() {}, link: { state: 'connected', me: '6281234567890:12@s.whatsapp.net' }, items, cur: 0, setCur() {}, focus: 0, setFocus() {}, upd() {}, remove() {}, start() {}, finishEdit() {},
   pack: 'Koleksi Lucu', author: 'Budi', setPack() {}, setAuthor() {}, packs: [{ name: 'Koleksi Lucu', author: 'Budi', count: 4, sound: 2, dest: 'Keluarga Besar', at: Date.now() - 864e5 }],
+  ver: { version: '0.2.0', build: 7 }, rel: null, updBusy: false, checkUpdate() {},
   theme: 'auto', cycleTheme() {}, haptic: true, toggleHaptic() {}, sheet: false, openSheet() {}, closeSheet() {}, q: '', setQ() {}, tab: 'all', setTab() {}, dest: { id: '1@g.us', name: 'Keluarga Besar' },
   chats: [{ id: '1@g.us', name: 'Keluarga Besar', type: 'group' }, { id: '2@s.whatsapp.net', name: 'Dina', type: 'chat' }], runSend() {}, cancelSend() {}, finish() {}, again() {}, logout() {}, welcomed() {},
   send: { rows: [{ kind: 'image', st: 'ok', sound: true, msg: '' }, { kind: 'video', st: 'run', msg: '' }, { kind: 'video', st: 'err', msg: 'ffmpeg gagal' }, { kind: 'image', st: 'wait', msg: '' }] },
@@ -43,7 +44,11 @@ const cases = [
   ['Home', 'Home', {}, 'Buat paket stiker'], ['Home kosong', 'Home', { packs: [], link: { state: 'idle' } }, 'Belum ada paket'],
   ['Editor video', 'Editor', {}, 'Stiker 1 dari 3'], ['Editor foto', 'Editor', { cur: 1 }, 'Foto'], ['Editor foto+mp3', 'Editor', { cur: 2 }, 'Stiker 3 dari 3'],
   ['Preview', 'Preview', {}, 'Pilih tujuan (3)'], ['Preview nama kosong', 'Preview', { pack: '', author: '' }, 'opsional'], ['Done nama kosong', 'Done', { pack: '', author: '' }, 'Tanpa nama'], ['Preview+sheet', 'Preview', { sheet: true, chats: base.chats }, 'Keluarga Besar'], ['Sheet memuat', 'Sheet', { chats: null }, 'Memuat chat'],
-  ['Sending', 'Sending', {}, 'Mengirim'], ['Done', 'Done', {}, 'Selesai sebagian'], ['Settings', 'Settings', {}, 'Pengaturan'], ['About', 'About', {}, 'IAN STUDIO LOCALIZE'], ['Diag', 'Diag', {}, 'Diagnostik'],
+  ['Sending', 'Sending', {}, 'Mengirim'], ['Done', 'Done', {}, 'Selesai sebagian'], ['Settings', 'Settings', {}, 'Pengaturan'], ['Settings update', 'Settings', { rel: { newer: true, latest: { build: 9 } } }, 'Tersedia'],
+  ['Home banner', 'Home', { rel: { newer: true, latest: { build: 9 } } }, 'Pembaruan tersedia'],
+  ['Update tersedia', 'Update', { rel: { newer: true, latest: { build: 9, name: 'StikerCuy 0.2.0 (build 9)', size: 41943040, notes: 'Perbaikan', apk: 'https://x/a.apk', page: 'https://x' } } }, 'Versi baru tersedia'],
+  ['Update terbaru', 'Update', { rel: { newer: false, latest: { build: 7, page: 'https://x' } } }, 'Sudah versi terbaru'], ['Update galat', 'Update', { rel: { error: 'Belum ada rilis' } }, 'Belum ada rilis'],
+  ['Update memeriksa', 'Update', { rel: null, updBusy: true }, 'Memeriksa pembaruan'], ['About', 'About', {}, 'Versi 0.2.0 · build 7'], ['Diag', 'Diag', {}, 'Diagnostik'],
 ];
 for (const [name, comp, over, expect] of cases) {
   const out = E[comp]({ ...base, ...over });
