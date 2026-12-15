@@ -62,7 +62,8 @@ const buf = (f) => fs.readFileSync(f);
     sock: { sendMessage: async (jid, c) => log.push({ t: 'plain', jid, animated: c.isAnimated }), relayMessage: async (jid) => log.push({ t: 'relay', jid }),
       presenceSubscribe: async () => {}, sendPresenceUpdate: async () => {}, waUploadToServer: 1 },
   };
-  const server = createApp({ session, queue: new JobQueue({ concurrency: 1, maxWaiting: 4 }) });
+  const fgCalls = [];
+  const server = createApp({ session, queue: new JobQueue({ concurrency: 1, maxWaiting: 4 }), fg: { show: async (t) => { fgCalls.push('show:' + t); }, stop: async () => { fgCalls.push('stop'); } } });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
   const post = (fields, files = {}, headers = { 'X-Requested-With': 'sticker-ui' }) => {
@@ -116,6 +117,21 @@ const buf = (f) => fs.readFileSync(f);
     assert.strictEqual((await post({ ...common, kind: 'image', audioMode: 'video' }, { visual: IMG })).code, 400);
     assert.strictEqual((await post({ ...common, to: 'abc', kind: 'image', audioMode: 'none' }, { visual: IMG })).code, 400);
     console.log('OK  input tidak valid ditolak (audio hilang, tujuan salah)');
+    { fgCalls.length = 0;
+      let x = await post({ ...common, kind: 'image', audioMode: 'none', idx: '0', total: '2', dname: 'Dina', gap: '1' }, { visual: IMG }); assert.strictEqual(x.code, 200);
+      assert.deepStrictEqual([...fgCalls], ['show:Mengirim 1/2 ke Dina']); // belum selesai: layanan tetap menyala
+      x = await post({ ...common, kind: 'image', audioMode: 'none', idx: '1', total: '2', dname: 'Dina' }, { visual: IMG }); assert.strictEqual(x.code, 200);
+      assert.deepStrictEqual([...fgCalls], ['show:Mengirim 1/2 ke Dina', 'show:Mengirim 2/2 ke Dina', 'stop']);
+      console.log('OK  notifikasi latar belakang: "Mengirim 1/2", "Mengirim 2/2", lalu berhenti'); }
+    { const e1 = await fetch(`${base}/api/estimate`, { method: 'POST', headers: { 'X-Requested-With': 'sticker-ui' }, body: (() => { const fd = new FormData(); fd.append('kind', 'video'); fd.append('audioMode', 'file'); fd.append('audioStart', '1'); fd.append('visual', new Blob([buf(V)]), 'v.mp4'); fd.append('audio', new Blob([buf(AUD)]), 'a.mp3'); return fd; })() });
+      const e = await e1.json(); assert.strictEqual(e1.status, 200, JSON.stringify(e)); assert.ok(e.ok && e.sizeKB > 0 && e.limitKB > 400 && ['ok', 'tight', 'shortened'].includes(e.status), JSON.stringify(e)); assert.ok(e.audioSec > 0 && e.audioSec <= 2.1, 'audio dihitung dari titik mulai: ' + e.audioSec);
+      const f2 = new FormData(); f2.append('kind', 'image'); f2.append('audioMode', 'file'); f2.append('audioStart', '99'); f2.append('visual', new Blob([buf(IMG)]), 'i.png'); f2.append('audio', new Blob([buf(AUD)]), 'a.mp3');
+      const bad = await (await fetch(`${base}/api/estimate`, { method: 'POST', headers: { 'X-Requested-With': 'sticker-ui' }, body: f2 })).json(); assert.strictEqual(bad.status, 'fail'); assert.ok(/melewati/.test(bad.message));
+      console.log('OK  /api/estimate: ukuran terhadap batas, audio dari titik mulai, titik mulai kelewat ditandai'); }
+    { const r1 = await post({ ...common, kind: 'video', audioMode: 'video', speed: '2', reverse: '1', repeat: '2', boomerang: '1' }, { visual: V }); assert.strictEqual(r1.code, 200, JSON.stringify(r1.body));
+      const r2 = await post({ ...common, kind: 'image', audioMode: 'file', audioStart: '1' }, { visual: IMG, audio: AUD }); assert.strictEqual(r2.code, 200, JSON.stringify(r2.body)); assert.strictEqual(r2.body.sound, true);
+      const r3 = await post({ ...common, kind: 'image', audioMode: 'file', audioStart: '60' }, { visual: IMG, audio: AUD }); assert.strictEqual(r3.code, 400); assert.ok(/melewati akhir lagu/.test(r3.body.error), r3.body.error);
+      console.log('OK  kirim dengan efek video & titik mulai audio; titik mulai kelewat ditolak dengan pesan jelas'); }
     { const e1 = await post({ ...common, pack: '', author: '', kind: 'image', audioMode: 'none' }, { visual: IMG }); assert.strictEqual(e1.code, 200, JSON.stringify(e1.body));
       const e2 = await post({ ...common, pack: 'Baris 1\nBaris 2', author: '', kind: 'image', audioMode: 'none' }, { visual: IMG }); assert.strictEqual(e2.code, 200, JSON.stringify(e2.body));
       console.log('OK  nama paket & pembuat opsional (kosong diterima, baris baru diterima)'); }

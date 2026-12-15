@@ -33,6 +33,7 @@ function fail(e){log('ERROR: '+fmt(e));$('#busy').style.display='none';$('#err')
     if(!cap())throw new Error('Capacitor tidak ditemukan');
     const info=await call('Ffmpeg','getInfo');
     log('ffmpeg port '+info.port+' · '+info.binDir);
+    call('Ffmpeg','ensureNotif').catch(()=>{});
     try{await call('Nodejs','start',{env:{FFMPEG_PORT:String(info.port),FFMPEG_TOKEN:info.token,PORT:'3000'}});log('Node.js dimulai')}
     catch(e){log('Node.js start: '+fmt(e)+' (diabaikan jika sudah berjalan)')}
     for(let i=0;i<90;i++){if(await ready()){$('#st').textContent='Siap';location.replace(BASE+'/');return}await sleep(1000)}

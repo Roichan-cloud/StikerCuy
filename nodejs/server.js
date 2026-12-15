@@ -63,8 +63,30 @@ function toJid(v) {
 }
 const clean = (v) => String(v || '').replace(/\r\n?/g, '\n').trim(); // boleh kosong, tanpa batas karakter; baris baru dipertahankan
 
-function createApp({ session, queue, checkUpdate }) {
+const num = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
+
+function createApp({ session, queue, checkUpdate, fg }) {
   const updateCheck = checkUpdate || require('./lib/update').checkUpdate;
+  const fgx = fg || require('./lib/fg');
+  let fgTimer = null;
+  const fgKeep = (text) => { fgx.show(text); clearTimeout(fgTimer); fgTimer = setTimeout(() => fgx.stop(), 120000); }; // pengaman: berhenti sendiri jika tak ada aktivitas
+
+  /** Membaca & memeriksa formulir kirim/estimasi; mengembalikan null (dan sudah menjawab) jika tidak valid. */
+  async function readSend(req, res, needTo) {
+    const { fields: f, files } = parseMultipart(await readBody(req, MAX_BODY), req.headers['content-type']);
+    const jid = needTo ? toJid(f.to) : 'x';
+    if (needTo && !jid) { json(res, 400, { error: 'Tujuan tidak valid.' }); return null; }
+    if (!files.visual || !files.visual.length) { json(res, 400, { error: 'File foto/video tidak ada.' }); return null; }
+    if (files.visual.length > MAX_BYTES) { json(res, 400, { error: `File lebih dari ${Math.round(MAX_BYTES / 1048576)} MB.` }); return null; }
+    const kind = f.kind === 'video' ? 'video' : 'image';
+    const mode = ['video', 'file', 'none'].includes(f.audioMode) ? f.audioMode : 'none';
+    if (mode === 'file' && !(files.audio && files.audio.length)) { json(res, 400, { error: 'File audio (.mp3) belum dipilih.' }); return null; }
+    if (mode === 'video' && kind !== 'video') { json(res, 400, { error: 'Foto tidak punya suara bawaan. Pilih file audio.' }); return null; }
+    let crop = null;
+    try { crop = f.crop ? JSON.parse(f.crop) : null; } catch { /* abaikan crop rusak */ }
+    return { f, files, jid, kind, mode, crop, names: { pack: clean(f.pack), author: clean(f.author) }, audioStart: Math.max(0, num(f.audioStart, 0)),
+      fx: { speed: f.speed, reverse: f.reverse, boomerang: f.boomerang, repeat: f.repeat } };
+  }
   const { makeAndSend } = require('./lib/soundSticker');
   const indexHtml = () => fs.readFileSync(path.join(__dirname, 'public', 'index.html'));
 
@@ -124,32 +146,42 @@ function createApp({ session, queue, checkUpdate }) {
         try { return json(res, 200, { chats: await session.chats() }); } catch (e) { return json(res, 409, { error: e.message }); }
       }
 
+      if (req.method === 'POST' && pathname === '/api/fg') { const j = JSON.parse((await readBody(req, 1e4)).toString() || '{}'); clearTimeout(fgTimer); if (j.action === 'stop') await fgx.stop(); return json(res, 200, { ok: true }); }
+
+      if (req.method === 'POST' && pathname === '/api/estimate') {
+        if (queue.isFull) return json(res, 429, { error: 'Antrean penuh. Tunggu sebentar lalu coba lagi.' });
+        const s = await readSend(req, res, false); if (!s) return undefined;
+        const out = await queue.add(async () => {
+          const visual = await prep.prepare({ buf: s.files.visual, kind: s.kind, crop: s.crop, start: s.f.start, end: s.f.end, ...s.fx });
+          return require('./lib/estimate').estimate(visual, s.mode === 'file' ? s.files.audio : null, { audioStart: s.audioStart });
+        });
+        return json(res, 200, out);
+      }
+
       if (req.method === 'POST' && pathname === '/api/send') {
         if (session.state !== 'connected') return json(res, 409, { error: 'WhatsApp belum terhubung.' });
         if (queue.isFull) return json(res, 429, { error: 'Antrean penuh. Tunggu sebentar lalu coba lagi.' });
-        const { fields: f, files } = parseMultipart(await readBody(req, MAX_BODY), req.headers['content-type']);
-        const jid = toJid(f.to);
-        if (!jid) return json(res, 400, { error: 'Tujuan tidak valid.' });
-        if (!files.visual || !files.visual.length) return json(res, 400, { error: 'File foto/video tidak ada.' });
-        if (files.visual.length > MAX_BYTES) return json(res, 400, { error: `File lebih dari ${Math.round(MAX_BYTES / 1048576)} MB.` });
-        const kind = f.kind === 'video' ? 'video' : 'image';
-        const mode = ['video', 'file', 'none'].includes(f.audioMode) ? f.audioMode : 'none';
-        if (mode === 'file' && !(files.audio && files.audio.length)) return json(res, 400, { error: 'File audio (.mp3) belum dipilih.' });
-        if (mode === 'video' && kind !== 'video') return json(res, 400, { error: 'Foto tidak punya suara bawaan. Pilih file audio.' });
-        const names = { pack: clean(f.pack), author: clean(f.author) };
-        let crop = null;
-        try { crop = f.crop ? JSON.parse(f.crop) : null; } catch { /* abaikan crop rusak */ }
-
-        const result = await queue.add(async () => {
-          const sock = session.sock;
-          if (!sock) throw new Error('not connected');
-          const t0 = Date.now();
-          const visual = await prep.prepare({ buf: files.visual, kind, crop, start: f.start, end: f.end });
-          if (mode === 'none') return makePlainAndSend(sock, jid, visual, names);
-          const out = await makeAndSend(sock, jid, visual, mode === 'file' ? files.audio : null, names);
-          console.log(`[kirim] ${kind} ${mode} → ${((Date.now() - t0) / 1000).toFixed(1)}s, bersuara=${out.sound}`);
-          return out;
-        });
+        const s = await readSend(req, res, true); if (!s) return undefined;
+        const { files, jid, kind, mode, names } = s;
+        const idx = Math.max(0, Math.floor(num(s.f.idx, 0))), total = Math.max(1, Math.floor(num(s.f.total, 1))), dname = String(s.f.dname || '').slice(0, 60);
+        let result;
+        try {
+          result = await queue.add(async () => {
+            const sock = session.sock;
+            if (!sock) throw new Error('not connected');
+            const t0 = Date.now();
+            fgKeep(`Mengirim ${idx + 1}/${total}${dname ? ' ke ' + dname : ''}`);
+            const visual = await prep.prepare({ buf: files.visual, kind, crop: s.crop, start: s.f.start, end: s.f.end, ...s.fx });
+            if (mode === 'none') return makePlainAndSend(sock, jid, visual, names);
+            const out = await makeAndSend(sock, jid, visual, mode === 'file' ? files.audio : null, names, { audioStart: s.audioStart });
+            console.log(`[kirim] ${kind} ${mode} → ${((Date.now() - t0) / 1000).toFixed(1)}s, bersuara=${out.sound}`);
+            return out;
+          });
+        } finally {
+          if (idx + 1 >= total) { clearTimeout(fgTimer); await fgx.stop(); }
+          // jeda antar stiker dikerjakan di sini (bukan di layar) supaya tetap jalan saat aplikasi di latar belakang
+          else if (s.f.gap === '1' && process.env.HUMAN_DELAY !== '0') await new Promise((r) => setTimeout(r, 1500 + Math.random() * 1500));
+        }
         const notes = [];
         if (result.trimmedAudio) notes.push('audio dipotong ke 10 detik');
         if (result.shortenedTo) notes.push(`video dipersingkat ke ${result.shortenedTo.toFixed(1)} detik agar muat`);

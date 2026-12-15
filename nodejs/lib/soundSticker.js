@@ -41,7 +41,8 @@ async function sendSoundSticker(sock, jid, webp, ogg, { animated, seconds }) {
  * Mengembalikan { sound, trimmedVisual, trimmedAudio, visualSec, audioSec }
  * (sound=false berarti jatuh ke stiker biasa).
  */
-async function makeAndSend(sock, jid, visual, audioBuf, names = {}) {
+async function makeAndSend(sock, jid, visual, audioBuf, names = {}, opts = {}) {
+  const audioStart = audioBuf ? Math.max(0, Number(opts.audioStart) || 0) : 0;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sss-'));
   try {
     const vPath = path.join(dir, 'visual.bin');
@@ -77,16 +78,17 @@ async function makeAndSend(sock, jid, visual, audioBuf, names = {}) {
       visualSec = animated ? await ff.getDuration(vPath) : 0;
     }
     const audioSec = await ff.getDuration(aPath);
+    if (audioStart > 0 && audioStart >= audioSec - 0.3) throw new UserError('Titik mulai audio melewati akhir lagu. Geser titik mulainya ke depan.');
     const info = {
       visualSec, audioSec,
       trimmedVisual: !isSticker && animated && visualSec > ff.MAX_VISUAL_SECONDS + 0.2,
-      trimmedAudio: audioSec > ff.MAX_AUDIO_SECONDS + 0.2,
+      trimmedAudio: audioSec - audioStart > ff.MAX_AUDIO_SECONDS + 0.2,
     };
 
     // Dikerjakan bersamaan; visual dipotong ke 8 detik, audio ke 10 detik
     const [visualInfo] = await Promise.all([
       isSticker ? null : ff.toStickerWebp(vPath, webpPath, animated, { durationSec: visualSec }),
-      ff.toOpus(aPath, oggPath),
+      ff.toOpus(aPath, oggPath, { start: audioStart }),
     ]);
     info.shortenedTo = visualInfo?.shortenedTo || null;
 

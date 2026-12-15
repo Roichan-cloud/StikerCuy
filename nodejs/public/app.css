@@ -3,8 +3,8 @@
 @font-face{font-family:Sora;font-weight:800;font-display:swap;src:url(/fonts/sora-800.woff2) format('woff2')}
 @font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(/fonts/inter-400.woff2) format('woff2')}
 @font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(/fonts/inter-600.woff2) format('woff2')}
-:root{--bg:#F3F6F3;--card:#fff;--ink:#0A1F12;--mut:#566A5B;--ln:#E1E8E2;--g:#02DA2B;--gd:#0E7A2E;--soft:#DDF7E2;--chip:#E7EDE8;--top:max(env(safe-area-inset-top,0px),30px);--bot:max(env(safe-area-inset-bottom,0px),16px)}
-[data-theme=dark],.dark{--bg:#0B120D;--card:#141D16;--ink:#F2F7F3;--mut:#A3B6A8;--ln:#243027;--gd:#4FE06B;--soft:#16301C;--chip:#1F2B22}
+:root{--bg:#F3F6F3;--card:#fff;--ink:#0A1F12;--mut:#566A5B;--ln:#E1E8E2;--g:#02DA2B;--gd:#0E7A2E;--soft:#DDF7E2;--chip:#E7EDE8;--amber:#B26A00;--red:#C62828;--top:max(env(safe-area-inset-top,0px),30px);--bot:max(env(safe-area-inset-bottom,0px),16px)}
+[data-theme=dark],.dark{--amber:#F4B942;--red:#FF8A80;--bg:#0B120D;--card:#141D16;--ink:#F2F7F3;--mut:#A3B6A8;--ln:#243027;--gd:#4FE06B;--soft:#16301C;--chip:#1F2B22}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body,#root{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:400 15px/1.4 Inter,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
@@ -66,3 +66,4 @@ h1,h2,.sora{font-family:Sora,Inter,system-ui,sans-serif;font-weight:700;margin:0
 .sbtn{height:44px;border-radius:14px;font-size:14px;flex:1}.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .pk{border:0;background:transparent;padding:0;display:block;margin:0 auto}.ibtn.sm{width:40px;height:40px;background:var(--chip)}label.ibtn{cursor:pointer}
 .fresh{background:var(--soft);color:var(--gd);border-radius:12px;padding:8px 12px;font-weight:600;font-size:13px;margin-top:10px;text-align:center}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.trow{display:flex;align-items:center;justify-content:space-between;min-height:48px}.ibtn:disabled{opacity:.35}.chip:disabled{opacity:.5}

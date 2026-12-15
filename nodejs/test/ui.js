@@ -29,11 +29,12 @@ assert.ok(E && E.Home, 'ekspor komponen tidak ada');
 
 const text = (n) => (n == null ? '' : typeof n === 'string' || typeof n === 'number' ? String(n) : [].concat(n.kids || []).map(text).join(' '));
 const mk = (id, kind, extra = {}) => ({ id, file: { type: kind === 'video' ? 'video/mp4' : 'image/png', name: 'x' }, kind, url: 'blob:x', nw: 320, nh: 240, dur: kind === 'video' ? 12 : 0, start: 1, end: 7, crop: { x: 0.1, y: 0.1, w: 0.5, h: 0.6 }, audioMode: kind === 'video' ? 'video' : 'none', audio: null, selected: true, ...extra });
-const items = [mk(1, 'video'), mk(2, 'image'), mk(3, 'image', { audioMode: 'file', audio: { name: 'lagu.mp3' } })];
+const items = [mk(1, 'video'), mk(2, 'image'), mk(3, 'image', { audioMode: 'file', audio: { name: 'lagu.mp3' }, audioDur: 30, audioStart: 12 })];
 const base = {
   screen: 'home', go() {}, back() {}, link: { state: 'connected', me: '6281234567890:12@s.whatsapp.net' }, items, cur: 0, setCur() {}, focus: 0, setFocus() {}, upd() {}, remove() {}, start() {}, finishEdit() {},
   pack: 'Koleksi Lucu', author: 'Budi', setPack() {}, setAuthor() {}, packs: [{ id: 'p1', name: 'Koleksi Lucu', author: 'Budi', updatedAt: Date.now() - 864e5, dest: { id: '1@g.us', name: 'Keluarga Besar' }, thumbs: [], items: [{ kind: 'image', audioMode: 'none' }, { kind: 'video', audioMode: 'video' }] }],
   newPack() {}, pickFiles() {}, reuse() {}, editPack() {}, savePack() {}, backEdit() {}, deletePack() {}, replaceFile() {}, editMode: false, ready: true,
+  est: {}, estBusy: null, estimateItem() {}, estimateAll() {}, moveItem() {}, dupItem() {}, duplicatePack() {},
   ver: { version: '0.2.0', build: 7 }, rel: null, updBusy: false, checkUpdate() {},
   theme: 'auto', cycleTheme() {}, haptic: true, toggleHaptic() {}, sheet: false, openSheet() {}, closeSheet() {}, q: '', setQ() {}, tab: 'all', setTab() {}, dest: { id: '1@g.us', name: 'Keluarga Besar' },
   chats: [{ id: '1@g.us', name: 'Keluarga Besar', type: 'group' }, { id: '2@s.whatsapp.net', name: 'Dina', type: 'chat' }], runSend() {}, cancelSend() {}, finish() {}, again() {}, logout() {}, welcomed() {},
@@ -43,7 +44,15 @@ const cases = [
   ['Splash', 'Splash', { ready: false }, 'Menyiapkan'], ['Splash siap', 'Splash', { ready: true }, 'Siap'], ['Welcome', 'WelcomeScreen', { screen: 'welcome' }, 'Sebelum mulai'], ['Risiko', 'WelcomeScreen', { screen: 'risk' }, 'Mengerti'],
   ['Link', 'Link', { link: { state: 'pairing', code: 'K7QM-4X2P' } }, 'K7QM-4X2P'], ['Link QR', 'Link', { link: { state: 'pairing', qr: 'data:x' } }, 'Tautkan WhatsApp'],
   ['Home', 'Home', {}, 'Pakai lagi'], ['Home edit', 'Home', {}, 'Edit'], ['Home sheet', 'Home', { sheet: true, chats: null }, 'Kirim ke'],
-  ['PackEdit', 'PackEdit', { editMode: true }, 'Edit paket'], ['PackEdit hapus', 'PackEdit', {}, 'Hapus paket'],
+  ['PackEdit', 'PackEdit', { editMode: true }, 'Edit paket'], ['PackEdit duplikat', 'PackEdit', {}, 'Duplikat paket'],
+  ['Editor efek', 'Editor', { initTool: 'fx' }, 'Putar balik'], ['Editor efek durasi', 'Editor', { initTool: 'fx', items: [{ ...items[0], speed: 2, repeat: 3, boomerang: true }] }, 'akan dipotong ke 8 dtk'],
+  ['Editor durasi', 'Editor', { initTool: 'dur' }, 'Durasi'], ['Editor suara asli', 'Editor', { initTool: 'snd' }, 'Dengarkan suaranya'],
+  ['Editor audio mp3', 'Editor', { cur: 2, initTool: 'snd' }, 'Mulai dari 00:12'], ['Editor audio rentang', 'Editor', { cur: 2, initTool: 'snd' }, '00:12 – 00:22 · 10.0 dtk'],
+  ['Editor ukuran aman', 'Editor', { est: { 1: { status: 'ok', sizeKB: 312, limitKB: 498 } } }, '312 KB dari batas 498 KB · aman'],
+  ['Editor ukuran gagal', 'Editor', { est: { 1: { status: 'fail', message: 'terlalu besar' } } }, 'Kemungkinan gagal: terlalu besar'],
+  ['Preview ukuran', 'Preview', { est: { 1: { status: 'shortened', shortenedTo: 5.2, sizeKB: 400, limitKB: 498 } } }, 'dipersingkat ke 5.2 dtk'], ['Preview kartu ukuran', 'Preview', {}, 'Cek ukuran semua'],
+  ['Preview duplikat', 'Preview', {}, 'Duplikat stiker'], ['Bantuan', 'Help', {}, 'Cara kerja stiker bersuara'], ['Bantuan tips', 'Help', { initOpen: 2 }, 'Pakai nomor cadangan'], ['Bantuan masalah', 'Help', { initOpen: 3 }, 'Pengiriman berhenti saat layar mati'],
+  ['Settings bantuan', 'Settings', {}, 'Bantuan & tutorial'], ['Home bantuan', 'Home', {}, 'Butuh bantuan?'], ['PackEdit hapus', 'PackEdit', {}, 'Hapus paket'],
   ['Link putus', 'Link', { link: { state: 'pairing', code: 'K7QM-4X2P', codeAt: Date.now() - 45000, lastClose: { code: 401, label: 'Perangkat dikeluarkan dari WhatsApp', at: Date.now() } } }, 'Terputus terakhir: Perangkat dikeluarkan dari WhatsApp (kode 401)'],
   ['Link usia kode', 'Link', { link: { state: 'pairing', code: 'K7QM-4X2P', codeAt: Date.now() - 45000 } }, 'Dibuat 00:45 lalu'], ['Home kosong', 'Home', { packs: [], link: { state: 'idle' } }, 'Belum ada paket'],
   ['Editor video', 'Editor', {}, 'Stiker 1 dari 3'], ['Editor foto', 'Editor', { cur: 1 }, 'Foto'], ['Editor foto+mp3', 'Editor', { cur: 2 }, 'Stiker 3 dari 3'],

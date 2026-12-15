@@ -41,9 +41,14 @@ m = android / "app" / "src" / "main" / "AndroidManifest.xml"
 t = m.read_text()
 if "usesCleartextTraffic" not in t:
     t = t.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
+for perm in ("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "POST_NOTIFICATIONS", "WAKE_LOCK"):
+    if "android.permission." + perm not in t:
+        t = t.replace("</manifest>", '    <uses-permission android:name="android.permission.' + perm + '" />\n</manifest>')
+if "SendService" not in t:
+    t = t.replace("</application>", '    <service android:name=".SendService" android:exported="false" android:foregroundServiceType="dataSync" />\n    </application>')
 if "android.permission.INTERNET" not in t:
     t = t.replace("</manifest>", '    <uses-permission android:name="android.permission.INTERNET" />\n</manifest>')
-m.write_text(t); changed.append("AndroidManifest.xml: cleartext + INTERNET")
+m.write_text(t); changed.append("AndroidManifest.xml: cleartext + INTERNET + layanan latar belakang")
 
 gp = android / "gradle.properties"
 if gp.exists() and "jvmargs" not in gp.read_text().lower():

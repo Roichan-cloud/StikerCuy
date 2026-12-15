@@ -241,14 +241,14 @@ async function toStickerWebp(input, output, animated, { durationSec } = {}) {
 }
 
 /** Audio apa pun -> OGG Opus mono 48 kHz, maks 10 detik. */
-async function toOpus(input, output) {
+async function toOpus(input, output, { start = 0 } = {}) {
   await run('ffmpeg', [
-    '-y', '-nostdin', '-t', String(MAX_AUDIO_SECONDS), '-i', input, '-vn',
+    '-y', '-nostdin', ...(start > 0 ? ['-ss', String(start)] : []), '-t', String(MAX_AUDIO_SECONDS), '-i', input, '-vn',
     '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '32k', output,
   ]);
 }
 
 module.exports = {
   checkFfmpeg, hasAudio, hasAudioBuffer, getDuration, toStickerWebp, toOpus, ANIMATED_LEVELS,
-  MAX_VISUAL_SECONDS, MAX_AUDIO_SECONDS,
+  MAX_VISUAL_SECONDS, MAX_AUDIO_SECONDS, MAX_ANIMATED_BYTES, MAX_STATIC_BYTES,
 };

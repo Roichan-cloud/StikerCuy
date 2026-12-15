@@ -1,5 +1,9 @@
 package app.stikersuara;
 
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.util.Log;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -70,6 +74,19 @@ public class FfmpegPlugin extends Plugin {
     t.start();
   }
 
+  /** Meminta izin notifikasi (Android 13+) agar "Mengirim 2/3" terlihat. Layanan tetap jalan walau izin ditolak. */
+  @PluginMethod
+  public void ensureNotif(PluginCall call) {
+    try {
+      if (Build.VERSION.SDK_INT >= 33 && getActivity() != null
+          && getContext().checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+        getActivity().runOnUiThread(() -> getActivity().requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 4242));
+      }
+    } catch (Exception ignored) {
+    }
+    call.resolve();
+  }
+
   @PluginMethod
   public void getInfo(PluginCall call) {
     try {
@@ -91,7 +108,10 @@ public class FfmpegPlugin extends Plugin {
     try (Socket sock = s) {
       sock.setSoTimeout(30000);
       InputStream in = new BufferedInputStream(sock.getInputStream());
-      if (readLine(in) == null) return;
+      String reqLine = readLine(in);
+      if (reqLine == null) return;
+      String[] rp = reqLine.split(" ");
+      String path = rp.length > 1 ? rp[1] : "/run";
       Map<String, String> h = new HashMap<>();
       String l;
       while ((l = readLine(in)) != null && !l.isEmpty()) {
@@ -112,9 +132,30 @@ public class FfmpegPlugin extends Plugin {
         return;
       }
       JSONObject req = new JSONObject(new String(body, StandardCharsets.UTF_8));
+      if ("/fg".equals(path)) { respond(sock, 200, fg(req)); return; }
       respond(sock, 200, run(req));
     } catch (Exception e) {
       Log.e(TAG, "permintaan gagal", e);
+    }
+  }
+
+  /** Menyalakan/mematikan layanan latar belakang (notifikasi "Mengirim 2/3"). */
+  private JSONObject fg(JSONObject req) throws Exception {
+    JSONObject out = new JSONObject();
+    try {
+      Context ctx = getContext();
+      Intent it = new Intent(ctx, SendService.class);
+      String action = req.optString("action");
+      if ("show".equals(action)) {
+        it.putExtra("text", req.optString("text", "Mengirim stiker…"));
+        ctx.startForegroundService(it);
+      } else if ("stop".equals(action)) {
+        ctx.stopService(it);
+      }
+      return out.put("ok", true);
+    } catch (Exception e) {
+      Log.e(TAG, "layanan latar belakang gagal", e);
+      return out.put("ok", false).put("error", String.valueOf(e.getMessage()));
     }
   }
 

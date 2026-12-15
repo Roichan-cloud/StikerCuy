@@ -45,3 +45,11 @@ Di aplikasi: Pengaturan → Cek pembaruan (butuh repo publik; repo privat tetap 
 
 ## Paket tersimpan
 Paket yang sudah terkirim disimpan di penyimpanan aplikasi (IndexedDB): metadata + file media asli + pengaturan crop/durasi/suara. Di beranda, **Pakai lagi** langsung membuka pemilih chat (tujuan terakhir sudah terpilih) tanpa upload ulang, dan **Edit** membuka layar edit paket (nama, pembuat, ganti/tambah/hapus media, crop, durasi, suara, lalu Simpan). Menghapus data aplikasi menghapus semua paket tersimpan.
+
+## Fitur 0.3.0
+- **Pengiriman di latar belakang:** saat mengirim, layanan latar (`SendService.java`) menampilkan notifikasi "Mengirim 2/3" dan menahan CPU tetap aktif. Node memintanya lewat layanan lokal (`/fg`); jeda antar stiker dikerjakan di server Node, bukan di layar.
+- **Potong audio & pratinjau suara:** titik mulai `.mp3` bisa digeser (`audioStart`), bagian itu bisa diputar sebelum kirim.
+- **Cek ukuran:** `/api/estimate` membuat stikernya tanpa mengirim, lalu melaporkan ukuran terhadap batas (500 KB animasi / 100 KB statis).
+- **Efek video:** kecepatan 0.5–2×, putar balik, maju-mundur (boomerang), ulangi 1–3×.
+- **Urutan & duplikat:** geser kiri/kanan, duplikat stiker, duplikat paket.
+- **Bantuan & tutorial:** Pengaturan → Bantuan & tutorial.
