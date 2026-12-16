@@ -34,6 +34,7 @@ const base = {
   screen: 'home', go() {}, back() {}, link: { state: 'connected', me: '6281234567890:12@s.whatsapp.net' }, items, cur: 0, setCur() {}, focus: 0, setFocus() {}, upd() {}, remove() {}, start() {}, finishEdit() {},
   pack: 'Koleksi Lucu', author: 'Budi', setPack() {}, setAuthor() {}, packs: [{ id: 'p1', name: 'Koleksi Lucu', author: 'Budi', updatedAt: Date.now() - 864e5, dest: { id: '1@g.us', name: 'Keluarga Besar' }, thumbs: [], items: [{ kind: 'image', audioMode: 'none' }, { kind: 'video', audioMode: 'video' }] }],
   newPack() {}, pickFiles() {}, reuse() {}, editPack() {}, savePack() {}, backEdit() {}, deletePack() {}, replaceFile() {}, editMode: false, ready: true,
+  goTab() {}, toast() {}, tutorialDone() {}, sheetMode: 'list', setSheetMode() {},
   est: {}, estBusy: null, estimateItem() {}, estimateAll() {}, moveItem() {}, dupItem() {}, duplicatePack() {},
   ver: { version: '0.2.0', build: 7 }, rel: null, updBusy: false, checkUpdate() {},
   theme: 'auto', cycleTheme() {}, haptic: true, toggleHaptic() {}, sheet: false, openSheet() {}, closeSheet() {}, q: '', setQ() {}, tab: 'all', setTab() {}, dest: { id: '1@g.us', name: 'Keluarga Besar' },
@@ -41,7 +42,10 @@ const base = {
   send: { rows: [{ kind: 'image', st: 'ok', sound: true, msg: '' }, { kind: 'video', st: 'run', msg: '' }, { kind: 'video', st: 'err', msg: 'ffmpeg gagal' }, { kind: 'image', st: 'wait', msg: '' }] },
 };
 const cases = [
-  ['Splash', 'Splash', { ready: false }, 'Menyiapkan'], ['Splash siap', 'Splash', { ready: true }, 'Siap'], ['Welcome', 'WelcomeScreen', { screen: 'welcome' }, 'Sebelum mulai'], ['Risiko', 'WelcomeScreen', { screen: 'risk' }, 'Mengerti'],
+  ['Splash', 'Splash', {}, 'Menyiapkan'], ['Splash nama', 'Splash', {}, 'Stiker bersuara untuk WhatsApp'],
+  ['Tutorial 1', 'Tutorial', {}, 'Buka Perangkat tertaut'], ['Tutorial lewati', 'Tutorial', {}, 'Lewati'], ['Tutorial 2', 'Tutorial', { initStep: 1 }, 'Ketuk Tautkan Perangkat'], ['Tutorial 3', 'Tutorial', { initStep: 2 }, 'Mulai menautkan'], ['Tutorial contoh kode', 'Tutorial', { initStep: 2 }, 'K7QM-4X2P'],
+  ['Link rekomendasi', 'Link', {}, 'Direkomendasikan'], ['Link QR 2 perangkat', 'Link', {}, 'Butuh 2 perangkat'], ['Link tutorial', 'Link', {}, 'Lihat tutorial lagi'], ['Link salin', 'Link', { link: { state: 'pairing', code: 'K7QM-4X2P', codeAt: Date.now() } }, 'Salin kode'],
+  ['Sheet nomor sendiri', 'Sheet', { chats: base.chats }, 'Ketik nomor sendiri'], ['Sheet mode nomor', 'Sheet', { sheetMode: 'number' }, 'Kirim ke nomor lain'], ['Sheet nomor kolom', 'Sheet', { sheetMode: 'number' }, 'Nomor WhatsApp'], ['Settings tutorial', 'Settings', {}, 'Tutorial menautkan'], ['Welcome', 'WelcomeScreen', { screen: 'welcome' }, 'Sebelum mulai'], ['Risiko', 'WelcomeScreen', { screen: 'risk' }, 'Mengerti'],
   ['Link', 'Link', { link: { state: 'pairing', code: 'K7QM-4X2P' } }, 'K7QM-4X2P'], ['Link QR', 'Link', { link: { state: 'pairing', qr: 'data:x' } }, 'Tautkan WhatsApp'],
   ['Home', 'Home', {}, 'Pakai lagi'], ['Home edit', 'Home', {}, 'Edit'], ['Home sheet', 'Home', { sheet: true, chats: null }, 'Kirim ke'],
   ['PackEdit', 'PackEdit', { editMode: true }, 'Edit paket'], ['PackEdit duplikat', 'PackEdit', {}, 'Duplikat paket'],
@@ -77,6 +81,22 @@ const json = (n) => JSON.stringify(n, (k, v) => (typeof v === 'function' ? undef
 assert.ok(json(E.Sheet({ ...base, chats: null })).includes('"sk"') || json(E.Sheet({ ...base, chats: null })).includes('av sk'), 'skeleton harus tampil saat chat dimuat');
 assert.ok(json(E.Avatar({ id: '1@g.us' })).includes('av sk'), 'avatar awal harus skeleton');
 console.log('OK  skeleton shimmer saat memuat chat dan avatar');
+{ const bp = E.backPlan; const k = (o) => bp({ sending: false, sheet: false, sheetMode: 'list', dirty: false, armed: false, items: 0, ...o });
+  assert.strictEqual(k({ sending: true, stack: ['home', 'sending'], screen: 'sending', items: 2 }).kind, 'block');
+  assert.strictEqual(k({ sheet: true, sheetMode: 'number', stack: ['home'], screen: 'home', items: 1 }).kind, 'sheet-list');
+  assert.strictEqual(k({ sheet: true, stack: ['home'], screen: 'home', items: 1 }).kind, 'sheet-close');
+  let p = k({ stack: ['home', 'settings'], screen: 'settings' }); assert.ok(p.kind === 'pop' && p.screen === 'home' && !p.reset, 'Pengaturan: Back kembali ke Beranda');
+  p = k({ stack: ['home', 'editor', 'preview'], screen: 'preview', items: 2 }); assert.ok(p.kind === 'pop' && p.screen === 'editor' && !p.reset, 'Pratinjau: Back kembali ke editor');
+  p = k({ stack: ['home', 'editor'], screen: 'editor', items: 2 }); assert.ok(p.kind === 'pop' && p.screen === 'home' && p.reset === true, 'Editor: Back ke Beranda dan membatalkan paket');
+  p = k({ stack: ['link'], screen: 'link' }); assert.ok(p.kind === 'home' && p.screen === 'home', 'Tautkan (layar awal): Back ke Beranda');
+  p = k({ stack: ['home', 'done'], screen: 'done', items: 3 }); assert.ok(p.kind === 'pop' && p.screen === 'home' && p.reset === true, 'Hasil: Back ke Beranda');
+  p = k({ stack: ['home', 'link', 'tutorial'], screen: 'tutorial' }); assert.ok(p.kind === 'pop' && p.screen === 'link', 'Tutorial dari Tautkan: Back kembali ke Tautkan');
+  p = k({ stack: ['home', 'editor', 'preview'], screen: 'preview', items: 0 }); assert.strictEqual(p.screen, 'home');
+  p = k({ stack: ['home', 'packedit', 'editor'], screen: 'editor', items: 0 }); assert.deepStrictEqual(JSON.parse(JSON.stringify(p.stack)), ['home'], 'riwayat basi tanpa media kembali ke Beranda');
+  assert.strictEqual(k({ stack: ['home', 'packedit'], screen: 'packedit', dirty: true, items: 2 }).kind, 'arm');
+  assert.strictEqual(k({ stack: ['home', 'packedit'], screen: 'packedit', dirty: true, armed: true, items: 2 }).kind, 'pop');
+  assert.strictEqual(k({ stack: ['home'], screen: 'home' }).kind, 'root'); assert.strictEqual(k({ stack: ['welcome'], screen: 'welcome' }).kind, 'root');
+  console.log('OK  tombol Back: kembali ke layar sebelumnya; keluar hanya dari Beranda (tekan dua kali)'); }
 
 // ---- penyimpanan paket (IndexedDB palsu) ----
 const stores = { packs: new Map(), blobs: new Map() };

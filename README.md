@@ -53,3 +53,11 @@ Paket yang sudah terkirim disimpan di penyimpanan aplikasi (IndexedDB): metadata
 - **Efek video:** kecepatan 0.5–2×, putar balik, maju-mundur (boomerang), ulangi 1–3×.
 - **Urutan & duplikat:** geser kiri/kanan, duplikat stiker, duplikat paket.
 - **Bantuan & tutorial:** Pengaturan → Bantuan & tutorial.
+
+## Fitur 0.4.0
+- **Tutorial pertama kali:** Splash → Sambutan → Tutorial 3 langkah → Tautkan. Gambarnya ada di `nodejs/public/tutorial/step1.png`, `step2.png`, `step3.png` (ganti file ini untuk mengubah tutorial). Bisa dibuka lagi dari layar Tautkan dan Pengaturan.
+- **Kode pairing:** tab ditandai "Direkomendasikan"; kode bisa disalin (tanpa tanda hubung, supaya mudah ditempel).
+- **Tombol Back:** navigasi memakai tumpukan layar sendiri; Back selalu kembali ke layar sebelumnya. Keluar hanya dari Beranda dengan menekan Back dua kali.
+- **Kirim ke nomor sendiri:** "Ketik nomor sendiri" di pemilih tujuan, dengan pengecekan terdaftar atau tidak di WhatsApp dan 5 nomor terakhir.
+- **Kirim ke diri sendiri:** jika alamat pertama ditolak (bad-request), alamat alternatif (nomor ↔ LID) dicoba otomatis.
+- **Splash tidak ganda:** layar pembuka hijau (HTML) dan splash di dalam aplikasi dibuat identik dan tanpa animasi masuk; saat dibuka dari layar pembuka, splash kedua langsung dilewati.

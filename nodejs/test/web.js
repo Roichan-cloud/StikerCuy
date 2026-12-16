@@ -58,7 +58,7 @@ const buf = (f) => fs.readFileSync(f);
 
   const log = [];
   const session = {
-    state: 'connected', avatar: async (jid) => (jid.startsWith('1@') ? 'https://pps.whatsapp.net/x.jpg' : null), status: () => ({ state: 'connected' }), chats: async () => [{ id: '1@s.whatsapp.net', name: 'Saya', type: 'chat' }],
+    state: 'connected', check: async (n) => (String(n).startsWith('62812') ? { exists: true, jid: n + '@s.whatsapp.net' } : { exists: false, jid: null }), avatar: async (jid) => (jid.startsWith('1@') ? 'https://pps.whatsapp.net/x.jpg' : null), status: () => ({ state: 'connected' }), chats: async () => [{ id: '1@s.whatsapp.net', name: 'Saya', type: 'chat' }],
     sock: { sendMessage: async (jid, c) => log.push({ t: 'plain', jid, animated: c.isAnimated }), relayMessage: async (jid) => log.push({ t: 'relay', jid }),
       presenceSubscribe: async () => {}, sendPresenceUpdate: async () => {}, waUploadToServer: 1 },
   };
@@ -84,6 +84,26 @@ const buf = (f) => fs.readFileSync(f);
     { const ok = await (await fetch(`${base}/api/avatar?jid=${encodeURIComponent('1@g.us')}`)).json(); assert.strictEqual(ok.url, 'https://pps.whatsapp.net/x.jpg');
       const none = await (await fetch(`${base}/api/avatar?jid=${encodeURIComponent('2@s.whatsapp.net')}`)).json(); assert.strictEqual(none.url, null);
       assert.strictEqual((await fetch(`${base}/api/avatar?jid=abc`)).status, 400); console.log('OK  /api/avatar (ada foto, tanpa foto, jid salah)'); }
+    { const ok = await (await fetch(`${base}/api/check?number=628123456789`)).json(); assert.strictEqual(ok.exists, true); assert.strictEqual(ok.jid, '628123456789@s.whatsapp.net');
+      const no = await (await fetch(`${base}/api/check?number=62999000111`)).json(); assert.strictEqual(no.exists, false);
+      assert.strictEqual((await fetch(`${base}/api/check?number=12`)).status, 400); console.log('OK  /api/check (terdaftar, tidak terdaftar, nomor salah)'); }
+    { const t1 = await fetch(`${base}/tutorial/step1.png`); assert.strictEqual(t1.headers.get('content-type'), 'image/png'); assert.ok((await t1.arrayBuffer()).byteLength > 1000); assert.strictEqual((await fetch(`${base}/tutorial/step9.png`)).status, 404); console.log('OK  gambar tutorial step1.png disajikan'); }
+    { // kirim ke diri sendiri: alamat pertama ditolak (bad-request), alamat alternatif (LID) berhasil
+      session.sock.user = { id: '628111:5@s.whatsapp.net', lid: '999111:5@lid' };
+      const realRelay = session.sock.relayMessage, realSend = session.sock.sendMessage; const tried = []; const badReq = () => { const e = new Error('bad-request'); e.output = { statusCode: 400 }; return e; };
+      session.sock.relayMessage = async (jid, ...r) => { tried.push(jid); if (jid.endsWith('@s.whatsapp.net')) throw badReq(); return realRelay(jid, ...r); };
+      session.sock.sendMessage = async (jid, ...r) => { if (jid.endsWith('@s.whatsapp.net')) throw badReq(); return realSend(jid, ...r); };
+      const self = await post({ ...common, to: '628111@s.whatsapp.net', kind: 'image', audioMode: 'file' }, { visual: IMG, audio: AUD });
+      assert.strictEqual(self.code, 200, JSON.stringify(self.body)); assert.strictEqual(JSON.stringify(tried), '["628111@s.whatsapp.net","999111@lid"]');
+      // tujuan lain yang ditolak: tidak dicoba alamat lain, pesan error asli
+      tried.length = 0; const other = await post({ ...common, to: '62855@s.whatsapp.net', kind: 'image', audioMode: 'file' }, { visual: IMG, audio: AUD });
+      assert.notStrictEqual(other.code, 200); assert.strictEqual(tried.length, 1);
+      // diri sendiri dan semua alamat ditolak: pesan jelas
+      session.sock.relayMessage = async () => { throw badReq(); }; session.sock.sendMessage = async () => { throw badReq(); };
+      const all = await post({ ...common, to: '628111@s.whatsapp.net', kind: 'image', audioMode: 'file' }, { visual: IMG, audio: AUD });
+      assert.strictEqual(all.code, 400); assert.ok(/diri sendiri/.test(all.body.error), all.body.error);
+      session.sock.relayMessage = realRelay; session.sock.sendMessage = realSend; delete session.sock.user; log.length = 0;
+      console.log('OK  kirim ke diri sendiri: alamat alternatif dicoba, pesan jelas bila semua ditolak'); }
     { const v = await (await fetch(`${base}/api/version`)).json(); assert.ok(v.version); const u = await (await fetch(`${base}/api/update`)).json(); assert.ok(u.error || u.current); console.log('OK  /api/version & /api/update'); }
     { const j = await fetch(`${base}/ian-studio.jpg`); assert.strictEqual(j.headers.get('content-type'), 'image/jpeg'); console.log('OK  gambar IAN STUDIO disajikan'); }
     { const l = await fetch(`${base}/logo.png`); assert.strictEqual(l.headers.get('content-type'), 'image/png'); assert.ok((await l.arrayBuffer()).byteLength > 1000); console.log('OK  logo.png disajikan'); }

@@ -63,6 +63,23 @@ function toJid(v) {
 }
 const clean = (v) => String(v || '').replace(/\r\n?/g, '\n').trim(); // boleh kosong, tanpa batas karakter; baris baru dipertahankan
 
+const isBadRequest = (e) => !!e && (e.output?.statusCode === 400 || e.data === 400 || /bad-request/i.test(String(e.message || '')));
+/** Alamat alternatif untuk chat diri sendiri (nomor biasa <-> LID). Untuk tujuan lain: hanya alamat itu sendiri. */
+function selfCandidates(sock, jid) {
+  const u = sock && sock.user; if (!u) return [jid];
+  const pn = u.id ? `${String(u.id).split(':')[0].split('@')[0]}@s.whatsapp.net` : null;
+  const lid = u.lid ? `${String(u.lid).split(':')[0].split('@')[0]}@lid` : null;
+  if (jid !== pn && jid !== lid) return [jid];
+  return [...new Set([jid, pn, lid].filter(Boolean))];
+}
+async function withSelfFallback(sock, jid, fn) {
+  const list = selfCandidates(sock, jid); let last;
+  for (let i = 0; i < list.length; i++) {
+    try { return await fn(list[i]); } catch (e) { last = e; if (!isBadRequest(e) || i === list.length - 1) break; console.warn(`[kirim] ${list[i]} ditolak (bad-request), mencoba ${list[i + 1]}`); }
+  }
+  if (isBadRequest(last) && list.length > 0 && selfCandidates(sock, jid).length > 1) { const err = new UserError('WhatsApp menolak pengiriman ke chat diri sendiri lewat cara tidak resmi. Coba kirim ke grup atau nomor lain.'); throw err; }
+  throw last;
+}
 const num = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
 
 function createApp({ session, queue, checkUpdate, fg }) {
@@ -100,7 +117,7 @@ function createApp({ session, queue, checkUpdate, fg }) {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
         return res.end(indexHtml());
       }
-      if (req.method === 'GET' && /^\/(app\.js|app\.css|logo\.png|ian-studio\.jpg|vendor\/[\w.-]+\.js|fonts\/[\w.-]+\.woff2)$/.test(pathname)) {
+      if (req.method === 'GET' && /^\/(app\.js|app\.css|logo\.png|ian-studio\.jpg|tutorial\/step[1-3]\.png|vendor\/[\w.-]+\.js|fonts\/[\w.-]+\.woff2)$/.test(pathname)) {
         const file = path.join(__dirname, 'public', pathname);
         if (!fs.existsSync(file)) return json(res, 404, { error: 'Tidak ditemukan.' });
         const types = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
@@ -136,6 +153,12 @@ function createApp({ session, queue, checkUpdate, fg }) {
         return json(res, 200, session.status());
       }
 
+      if (req.method === 'GET' && pathname === '/api/check') {
+        const number = String(reqUrl.searchParams.get('number') || '').replace(/\D/g, '');
+        if (number.length < 8 || number.length > 15) return json(res, 400, { error: 'Nomor tidak valid.' });
+        if (session.state !== 'connected') return json(res, 409, { error: 'WhatsApp belum terhubung.' });
+        try { return json(res, 200, await session.check(number)); } catch (e) { return json(res, 502, { error: 'Tidak bisa memeriksa nomor sekarang.' }); }
+      }
       if (req.method === 'GET' && pathname === '/api/avatar') {
         const jid = toJid(reqUrl.searchParams.get('jid'));
         if (!jid) return json(res, 400, { error: 'Tujuan tidak valid.' });
@@ -172,8 +195,8 @@ function createApp({ session, queue, checkUpdate, fg }) {
             const t0 = Date.now();
             fgKeep(`Mengirim ${idx + 1}/${total}${dname ? ' ke ' + dname : ''}`);
             const visual = await prep.prepare({ buf: files.visual, kind, crop: s.crop, start: s.f.start, end: s.f.end, ...s.fx });
-            if (mode === 'none') return makePlainAndSend(sock, jid, visual, names);
-            const out = await makeAndSend(sock, jid, visual, mode === 'file' ? files.audio : null, names, { audioStart: s.audioStart });
+            if (mode === 'none') return withSelfFallback(sock, jid, (j) => makePlainAndSend(sock, j, visual, names));
+            const out = await withSelfFallback(sock, jid, (j) => makeAndSend(sock, j, visual, mode === 'file' ? files.audio : null, names, { audioStart: s.audioStart }));
             console.log(`[kirim] ${kind} ${mode} → ${((Date.now() - t0) / 1000).toFixed(1)}s, bersuara=${out.sound}`);
             return out;
           });

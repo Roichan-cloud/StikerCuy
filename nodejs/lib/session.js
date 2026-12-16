@@ -32,6 +32,8 @@ class WaSession {
     this.avatars = new Map();
     this.avPending = new Map();
     this.avChain = Promise.resolve();
+    this.checks = new Map();
+    this.chkChain = Promise.resolve();
   }
 
   hasSavedLogin() {
@@ -103,6 +105,27 @@ class WaSession {
     }).finally(() => this.avPending.delete(jid));
     this.avChain = job.catch(() => {});
     this.avPending.set(jid, job);
+    return job;
+  }
+
+  /** Apakah nomor terdaftar di WhatsApp? Mengembalikan { exists, jid }. Di-cache dan dijeda supaya tidak membanjiri WhatsApp. */
+  check(number) {
+    const key = String(number).replace(/\D/g, '');
+    const c = this.checks.get(key);
+    if (c && Date.now() - c.at < 600e3) return Promise.resolve(c.res);
+    if (this.state !== 'connected' || !this.sock) return Promise.reject(new Error('WhatsApp belum terhubung.'));
+    const job = this.chkChain.then(async () => {
+      let res = { exists: false, jid: null };
+      try {
+        const r = await this.sock.onWhatsApp(`${key}@s.whatsapp.net`);
+        const x = Array.isArray(r) ? r[0] : null;
+        res = { exists: !!(x && x.exists), jid: x && x.exists ? x.jid : null };
+      } catch (e) { await new Promise((r2) => setTimeout(r2, 800)); throw e; }
+      this.checks.set(key, { res, at: Date.now() });
+      await new Promise((r2) => setTimeout(r2, 800));
+      return res;
+    });
+    this.chkChain = job.catch(() => {});
     return job;
   }
 

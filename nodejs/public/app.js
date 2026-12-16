@@ -78,7 +78,28 @@ function itemForm(it, o = {}) {
   return fd;
 }
 
+const FROM_LOADER = typeof location !== 'undefined' && /[?&]from=loader/.test(location.search || '');
+async function copyText(txt) {
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(txt); return true; } } catch { /* coba cara lama */ }
+  try { const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); document.body.removeChild(ta); return !!ok; } catch { return false; }
+}
+/** Menentukan apa yang terjadi saat tombol Back ditekan. Murni (tanpa efek samping) supaya bisa diuji. */
+function backPlan(o) {
+  if (o.sending) return { kind: 'block', toast: 'Sedang mengirim. Tunggu sampai selesai.' };
+  if (o.sheet) return { kind: o.sheetMode === 'number' ? 'sheet-list' : 'sheet-close' };
+  if (o.screen === 'packedit' && o.dirty && !o.armed) return { kind: 'arm', toast: 'Perubahan belum disimpan. Tekan kembali sekali lagi untuk membuang.' };
+  if (o.stack.length > 1) {
+    const rest = o.stack.slice(0, -1); const s = rest[rest.length - 1];
+    if (['editor', 'preview', 'packedit'].includes(s) && !o.items) return { kind: 'pop', stack: ['home'], screen: 'home', reset: false };
+    return { kind: 'pop', stack: rest, screen: s, reset: s === 'home' && o.items > 0 };
+  }
+  if (!['home', 'welcome', 'splash'].includes(o.screen)) return { kind: 'home', stack: ['home'], screen: 'home', reset: o.items > 0 };
+  return { kind: 'root', toast: 'Tekan Back sekali lagi untuk keluar' };
+}
+const CODES = [['62', 'Indonesia'], ['60', 'Malaysia'], ['65', 'Singapura'], ['673', 'Brunei'], ['66', 'Thailand'], ['63', 'Filipina'], ['61', 'Australia'], ['91', 'India'], ['81', 'Jepang'], ['82', 'Korea Selatan'], ['86', 'Tiongkok'], ['966', 'Arab Saudi'], ['971', 'UEA'], ['20', 'Mesir'], ['90', 'Turki'], ['44', 'Inggris'], ['49', 'Jerman'], ['31', 'Belanda'], ['1', 'AS/Kanada'], ['55', 'Brasil']];
+
 const P = {
+  dial: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/>',
   film: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 012-2h9"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 015 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01"/>',
@@ -111,11 +132,11 @@ function CropView({ it, box, r }) {
 }
 
 /* ---------- layar ---------- */
-const Splash = (a) => h('div', { className: 'screen', style: { background: '#02DA2B', alignItems: 'center', justifyContent: 'center', gap: 18, color: '#0A1F12' } },
-  h('img', { src: '/logo.png', className: 'logo', alt: '' }), h('h1', { style: { fontSize: 30, color: '#0A1F12' } }, 'StikerCuy'),
-  h('div', { style: { fontSize: 14 } }, 'Stiker bersuara untuk WhatsApp'),
-  h('div', { className: 'ring', style: { marginTop: 12 } }),
-  h('div', { style: { fontWeight: 600 } }, a.ready ? 'Siap' : ['Menyiapkan', h('span', { className: 'dots', key: 'd' }, h('i'), h('i'), h('i'))]));
+const Splash = () => h('div', { className: 'screen', style: { background: '#02DA2B', alignItems: 'center', justifyContent: 'center', gap: 18, color: '#0A1F12', paddingTop: 0, animation: 'none', fontFamily: 'system-ui, sans-serif', lineHeight: 'normal', textAlign: 'center' } },
+  h('img', { src: '/logo.png', className: 'logo', alt: '' }), h('div', { style: { font: '800 30px system-ui,sans-serif', color: '#0A1F12' } }, 'StikerCuy'),
+  h('div', { style: { fontSize: 15 } }, 'Stiker bersuara untuk WhatsApp'),
+  h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center' } }, h('div', { className: 'ring', style: { marginTop: 12 } }),
+    h('div', { style: { marginTop: 14, fontWeight: 600 } }, 'Menyiapkan', h('span', { className: 'dots' }, h('i'), h('i'), h('i')))));
 
 const Welcome = ({ onOk, again }) => {
   const row = (i, t, d) => h('div', { className: 'row', style: { alignItems: 'flex-start', gap: 14 }, key: t }, h('div', { className: 'ico', style: { background: 'var(--card)' } }, Ic(i, 22)),
@@ -130,30 +151,56 @@ const Welcome = ({ onOk, again }) => {
     h('div', { className: 'foot' }, Btn({ onClick: onOk, children: again ? 'Mengerti' : 'Saya mengerti' })));
 };
 
+const TUT = [
+  { img: '/tutorial/step1.png', alt: 'Menu titik tiga WhatsApp dengan pilihan Perangkat tertaut disorot', t: 'Buka Perangkat tertaut', d: 'Di WhatsApp, ketuk titik tiga di pojok kanan atas, lalu pilih Perangkat tertaut.' },
+  { img: '/tutorial/step2.png', alt: 'Layar Perangkat Tertaut dengan tombol Tautkan Perangkat disorot', t: 'Ketuk Tautkan Perangkat', d: 'Di layar Perangkat Tertaut, ketuk tombol hijau Tautkan Perangkat.' },
+  { img: '/tutorial/step3.png', alt: 'Pilihan Tautkan dengan nomor telepon saja disorot', t: 'Pilih nomor telepon saja', d: 'Pilih Tautkan dengan nomor telepon saja. WhatsApp lalu meminta kode 8 karakter dari StikerCuy.', small: true },
+];
+function Tutorial(a) {
+  const [n, setN] = useState(a.initStep || 0), s = TUT[n], last = n === TUT.length - 1;
+  return h('div', { className: 'screen' },
+    h('div', { className: 'row', style: { justifyContent: 'space-between', padding: '4px 20px 0' } }, h('div', { className: 'mut small', style: { fontWeight: 600 } }, 'Langkah ' + (n + 1) + ' dari ' + TUT.length), h('button', { className: 'link', onClick: a.tutorialDone }, 'Lewati')),
+    h('div', { style: { display: 'flex', gap: 6, padding: '0 20px' } }, TUT.map((x, i) => h('div', { key: i, style: { flex: 1, height: 4, borderRadius: 2, background: i <= n ? 'var(--gd)' : 'var(--ln)' } }))),
+    h('div', { className: 'scroll', style: { paddingTop: 16 } },
+      h('div', { style: { borderRadius: 24, overflow: 'hidden', background: '#0B120D', padding: s.small ? 16 : 0 } }, h('img', { src: s.img, alt: s.alt, style: { display: 'block', width: '100%', height: 'auto', borderRadius: s.small ? 12 : 0 } })),
+      h('h1', { style: { fontSize: 25, lineHeight: '31px', margin: '22px 0 8px' } }, s.t), h('div', { className: 'mut', style: { fontSize: 15, lineHeight: '22px' } }, s.d),
+      last ? h('div', { className: 'card', style: { textAlign: 'center', marginTop: 18 } }, h('div', { className: 'mut small' }, 'Contoh kode di StikerCuy'), h('div', { className: 'sora', style: { fontSize: 30, letterSpacing: 4, color: 'var(--gd)', marginTop: 6 } }, 'K7QM-4X2P')) : null),
+    h('div', { className: 'foot', style: { flexDirection: 'row' } },
+      n > 0 ? h('button', { className: 'btn sec', style: { flex: 1 }, onClick: () => setN(n - 1) }, 'Kembali') : null,
+      h('button', { className: 'btn pri', style: { flex: 2 }, onClick: () => (last ? a.tutorialDone() : setN(n + 1)) }, last ? 'Mulai menautkan' : 'Lanjut')));
+}
+
 function Link(a) {
-  const L = a.link, [m, setM] = useState('code'), [ph, setPh] = useState(LS.get('phone')), [err, setErr] = useState(''), [now, setNow] = useState(Date.now()), [fresh, setFresh] = useState(false), prev = useRef(null);
+  const L = a.link, [m, setM] = useState('code'), [ph, setPh] = useState(LS.get('phone')), [err, setErr] = useState(''), [now, setNow] = useState(Date.now()), [fresh, setFresh] = useState(false), [copied, setCopied] = useState(false), prev = useRef(null);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   useEffect(() => {
     const c = L.code || null; let t = null;
-    if (prev.current && c && c !== prev.current) { setFresh(true); t = setTimeout(() => setFresh(false), 5000); }
+    if (prev.current && c && c !== prev.current) { setFresh(true); setCopied(false); t = setTimeout(() => setFresh(false), 5000); }
     prev.current = c; return () => { if (t) clearTimeout(t); };
   }, [L.code]);
   const go = async () => { setErr(''); LS.set('phone', ph); try { await api('/api/link', { method: 'POST', body: JSON.stringify({ method: m, phone: ph }), headers: { 'Content-Type': 'application/json' } }); } catch (e) { setErr(e.message); } };
+  const copy = async () => {
+    const ok = await copyText(String(L.code || '').replace(/-/g, ''));
+    if (ok) { setCopied(true); a.toast('Kode disalin'); setTimeout(() => setCopied(false), 2500); } else a.toast('Tidak bisa menyalin. Tekan lama kodenya untuk menyalin.');
+  };
   const age = L.codeAt ? Math.max(0, Math.floor((now - L.codeAt) / 1000)) : 0, lc = L.lastClose;
   return h('div', { className: 'screen' }, Top({ t: 'Tautkan WhatsApp', s: 'Seperti menautkan perangkat baru', onBack: a.back }),
     h('div', { className: 'scroll' },
-      h('div', { className: 'seg', style: { margin: '8px 0 16px' } }, [['code', 'Kode pairing'], ['qr', 'Pindai QR']].map(([k, l]) => h('button', { key: k, className: m === k ? 'on' : '', onClick: () => setM(k) }, l))),
+      h('div', { className: 'seg', style: { margin: '8px 0 16px' } }, [['code', 'Kode pairing', 'Direkomendasikan'], ['qr', 'Pindai QR', 'Butuh 2 perangkat']].map(([k, l, sub]) => h('button', { key: k, className: m === k ? 'on' : '', style: { height: 'auto', minHeight: 64, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4 }, onClick: () => setM(k) }, l, h('span', { className: 'badge2' + (k === 'code' ? ' rec' : '') }, sub)))),
       m === 'code' ? h('div', null, h('label', { className: 'lbl', htmlFor: 'ph' }, 'Nomor telepon (dengan kode negara)'), h('input', { id: 'ph', className: 'field', type: 'tel', inputMode: 'tel', placeholder: '628123456789', value: ph, onChange: (e) => setPh(e.target.value) })) : null,
       Btn({ k: 'dk', onClick: go, disabled: L.state === 'connecting', children: L.state === 'connecting' ? 'Menghubungkan…' : m === 'code' ? 'Minta kode' : 'Buat QR' }),
-      L.code ? h('div', { className: 'card', style: { textAlign: 'center', marginTop: 16 } }, h('div', { className: 'mut small' }, 'Masukkan kode ini di WhatsApp'), h('div', { className: 'sora', style: { fontSize: 32, letterSpacing: 4, color: 'var(--gd)', margin: '8px 0' } }, L.code),
-        h('div', { className: 'mut small' }, 'Dibuat ' + fmtT(age) + ' lalu. Jika lebih dari 1–2 menit, minta kode baru.'), fresh ? h('div', { className: 'fresh' }, 'Kode diperbarui — pakai kode yang ini') : null,
-        h('div', { className: 'mut small', style: { marginTop: 10 } }, 'Perangkat tertaut › Tautkan perangkat › Tautkan dengan nomor telepon saja')) : null,
+      L.code ? h('div', { className: 'card', style: { textAlign: 'center', marginTop: 16 } }, h('div', { className: 'mut small' }, 'Masukkan kode ini di WhatsApp'), h('div', { className: 'sora', style: { fontSize: 34, letterSpacing: 4, color: 'var(--gd)', margin: '8px 0 12px', userSelect: 'all', WebkitUserSelect: 'all' } }, L.code),
+        h('button', { className: 'btn ' + (copied ? 'soft' : 'sec'), style: { height: 52 }, onClick: copy }, Ic(copied ? 'check' : 'copy', 20), copied ? 'Tersalin' : 'Salin kode'),
+        h('div', { className: 'mut small', style: { marginTop: 12 } }, 'Dibuat ' + fmtT(age) + ' lalu. Jika lebih dari 1–2 menit, minta kode baru.'), fresh ? h('div', { className: 'fresh' }, 'Kode diperbarui — pakai kode yang ini') : null,
+        h('div', { className: 'mut small', style: { marginTop: 10 } }, 'Perangkat tertaut › Tautkan Perangkat › Tautkan dengan nomor telepon saja')) : null,
       L.qr ? h('div', { className: 'card', style: { marginTop: 16 } }, h('img', { src: L.qr, width: 240, height: 240, className: 'qr', alt: 'Kode QR' })) : null,
+      m === 'code' && !L.code ? h('div', { className: 'row mut small', style: { alignItems: 'flex-start', gap: 10, marginTop: 14 } }, Ic('info', 18), h('span', null, 'Kode pairing paling mudah karena tidak perlu dua perangkat. Kode QR harus dipindai dari HP lain.')) : null,
+      h('button', { className: 'link', style: { textAlign: 'left', display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, padding: 0 }, onClick: () => a.go('tutorial') }, Ic('help', 20), 'Lihat tutorial lagi'),
       (err || L.message) ? h('div', { className: 'warnc' }, err || L.message) : null,
       lc ? h('div', { className: 'card mut small', style: { marginTop: 12 } }, 'Terputus terakhir: ' + lc.label + (lc.code ? ' (kode ' + lc.code + ')' : '') + ' · ' + new Date(lc.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })) : null));
 }
 
-const Nav = ({ on, a }) => h('nav', { className: 'nav' }, [['home', 'Beranda', () => a.go('home', true)], ['plus', 'Buat', a.newPack], ['gear', 'Pengaturan', () => a.go('settings', true)]].map(([i, l, f], k) =>
+const Nav = ({ on, a }) => h('nav', { className: 'nav' }, [['home', 'Beranda', () => a.goTab('home')], ['plus', 'Buat', a.newPack], ['gear', 'Pengaturan', () => a.goTab('settings')]].map(([i, l, f], k) =>
   h('button', { key: l, className: on === k ? 'on' : '', onClick: f }, h('span', { className: 'pl' }, Ic(i, 22)), l)));
 
 function Home(a) {
@@ -315,8 +362,43 @@ function Avatar({ id, size }) {
     st.url ? h('img', { src: st.url, alt: '', referrerPolicy: 'no-referrer', style: { opacity: st.ok ? 1 : 0 }, onLoad: () => setSt((s) => ({ ...s, ok: true })), onError: () => setSt({ url: null, ok: false }) }) : null);
 }
 
+function NumberPane({ a }) {
+  let recents = []; try { recents = JSON.parse(LS.get('recents', '[]')); } catch { recents = []; }
+  const [cc, setCc] = useState(LS.get('cc', '62')), [num, setNum] = useState(''), [st, setSt] = useState({ s: 'idle' });
+  const digits = num.replace(/\D/g, '').replace(/^0+/, ''), full = cc + digits, okLen = full.length >= 8 && full.length <= 15;
+  useEffect(() => {
+    if (!okLen) { setSt({ s: 'idle' }); return undefined; }
+    let dead = false; setSt({ s: 'check' });
+    const t = setTimeout(async () => { try { const r = await api('/api/check?number=' + full); if (!dead) setSt(r.exists ? { s: 'ok', jid: r.jid } : { s: 'bad' }); } catch { if (!dead) setSt({ s: 'err' }); } }, 700);
+    return () => { dead = true; clearTimeout(t); };
+  }, [full]);
+  const n = a.items.filter((i) => i.selected).length, label = '+' + cc + ' ' + digits;
+  const send = () => {
+    LS.set('recents', JSON.stringify([{ cc, num: digits }, ...recents.filter((r) => !(r.cc === cc && r.num === digits))].slice(0, 5))); LS.set('cc', cc);
+    a.runSend({ id: st.jid || full + '@s.whatsapp.net', name: label });
+  };
+  let status = null;
+  if (st.s === 'check') status = h('div', { className: 'card row', style: { gap: 12 } }, h('div', { className: 'sp' }), h('div', null, 'Memeriksa nomor…'));
+  else if (st.s === 'ok') status = h('div', { className: 'card row', style: { gap: 12, background: 'var(--soft)' } }, h(Avatar, { id: st.jid, size: 44 }), h('div', { className: 'grow' }, h('div', { className: 'row', style: { gap: 6, fontWeight: 600, color: 'var(--gd)' } }, Ic('check', 18), 'Terdaftar di WhatsApp'), h('div', { className: 'mut small' }, label)));
+  else if (st.s === 'bad') status = h('div', { className: 'card', style: { background: 'var(--redbg)', color: 'var(--redtx)' } }, h('b', null, 'Nomor ini tidak terdaftar di WhatsApp'), h('div', { className: 'small', style: { marginTop: 2 } }, 'Periksa kode negara dan pastikan tidak diawali angka 0.'));
+  else if (st.s === 'err') status = h('div', { className: 'warnc' }, 'Tidak bisa memeriksa nomor sekarang. Kamu tetap bisa mencoba mengirim.');
+  const can = (st.s === 'ok' || st.s === 'err') && n > 0;
+  return h('div', { style: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 } },
+    h('div', { className: 'row', style: { gap: 8, margin: '0 -8px 6px' } }, h('button', { className: 'ibtn', style: { background: 'var(--bg)' }, 'aria-label': 'Kembali ke daftar', onClick: () => a.setSheetMode('list') }, Ic('back', 22)),
+      h('div', null, h('h2', { style: { fontSize: 20 } }, 'Kirim ke nomor lain'), h('div', { className: 'mut small' }, n + ' stiker' + (oneLine(a.pack) ? ' · ' + oneLine(a.pack) : '')))),
+    h('div', { style: { flex: 1, overflowY: 'auto', overscrollBehavior: 'contain' } },
+      h('label', { className: 'lbl', htmlFor: 'nm', style: { marginTop: 10 } }, 'Nomor WhatsApp'),
+      h('div', { className: 'row', style: { gap: 8, alignItems: 'flex-start' } },
+        h('select', { className: 'field sel', 'aria-label': 'Kode negara', value: cc, onChange: (e) => setCc(e.target.value), style: { marginBottom: 0 } }, CODES.map(([c, nm]) => h('option', { key: c, value: c }, '+' + c + ' ' + nm))),
+        h('input', { id: 'nm', className: 'field', type: 'tel', inputMode: 'numeric', placeholder: '812 3456 7890', value: num, onChange: (e) => setNum(e.target.value), style: { flex: 1, minWidth: 0, marginBottom: 0 } })),
+      h('div', { className: 'mut', style: { fontSize: 12, margin: '6px 2px 12px' } }, 'Tulis tanpa angka 0 di depan. Kode negara dipilih di kiri.'), status,
+      recents.length ? h('div', null, h('div', { className: 'cap' }, 'Terakhir dipakai'), h('div', { className: 'chips' }, recents.map((r) => h('button', { key: r.cc + r.num, className: 'chip', onClick: () => { setCc(r.cc); setNum(r.num); } }, '+' + r.cc + ' ' + r.num)))) : null),
+    Btn({ onClick: send, disabled: !can, children: st.s === 'ok' || st.s === 'err' ? 'Kirim ' + n + ' stiker ke ' + label : 'Kirim ' + n + ' stiker' }));
+}
+
 function Sheet(a) {
   const q = a.q.trim().toLowerCase(), digits = q.replace(/\D/g, ''), n = a.items.filter((i) => i.selected).length;
+  if (a.sheetMode === 'number') return h('div', null, h('div', { className: 'ov', onClick: a.closeSheet }), h('div', { className: 'sheet' }, h('div', { className: 'grab' }), h(NumberPane, { a })));
   const list = (a.chats || []).filter((c) => (a.tab === 'all' || c.type === (a.tab === 'group' ? 'group' : 'chat')) && (!q || c.name.toLowerCase().includes(q) || c.id.includes(q)));
   const manual = digits.length >= 8 && !(a.chats || []).some((c) => c.id.startsWith(digits));
   const row = (id, name, sub, key) => h('button', { className: 'crow', key, onClick: () => a.setDest({ id, name }) },
@@ -326,14 +408,16 @@ function Sheet(a) {
     h('div', { className: 'grow' }, h('div', { className: 'sk', style: { height: 14, width: '55%', borderRadius: 7 } }), h('div', { className: 'sk', style: { height: 11, width: '35%', borderRadius: 6, marginTop: 8 } })));
   return h('div', null, h('div', { className: 'ov', onClick: a.closeSheet }), h('div', { className: 'sheet' }, h('div', { className: 'grab' }),
     h('h2', { style: { fontSize: 22 } }, 'Kirim ke'), h('div', { className: 'mut small', style: { margin: '2px 0 12px' } }, n + ' stiker' + (oneLine(a.pack) ? ' · ' + oneLine(a.pack) : '')),
-    h('input', { className: 'field', style: { borderRadius: 26, marginBottom: 10 }, placeholder: 'Cari chat atau grup, atau ketik nomor', value: a.q, onChange: (e) => a.setQ(e.target.value), 'aria-label': 'Cari' }),
+    h('input', { className: 'field', style: { borderRadius: 26, marginBottom: 10 }, placeholder: 'Cari chat atau grup', value: a.q, onChange: (e) => a.setQ(e.target.value), 'aria-label': 'Cari' }),
+    h('button', { className: 'crow', style: { background: 'var(--soft)', borderRadius: 18, padding: '0 14px', minHeight: 64, marginBottom: 8 }, onClick: () => a.setSheetMode('number') },
+      h('span', { className: 'ico', style: { background: 'var(--card)', borderRadius: 20, width: 40, height: 40 } }, Ic('dial', 20)), h('span', { className: 'grow' }, h('span', { style: { display: 'block', fontWeight: 600 } }, 'Ketik nomor sendiri'), h('span', { className: 'mut small', style: { display: 'block' } }, 'Kirim ke nomor yang belum ada di daftar chat')), Ic('chev', 18)),
     h('div', { className: 'row', style: { gap: 8, marginBottom: 6 } }, [['all', 'Semua'], ['group', 'Grup'], ['chat', 'Pribadi']].map(([k, l]) => h('button', { key: k, className: 'chip' + (a.tab === k ? ' on' : ''), style: { height: 40 }, onClick: () => a.setTab(k) }, l))),
     h('div', { style: { flex: 1, overflowY: 'auto', overscrollBehavior: 'contain' } },
       a.chats === null ? [0, 1, 2, 3, 4].map(skel) : null,
       manual ? row(digits + '@s.whatsapp.net', '+' + digits, 'Kirim ke nomor ini (harus punya WhatsApp)', 'manual') : null,
       list.slice(0, 80).map((c) => row(c.id, c.name, c.type === 'group' ? 'Grup' : 'Chat pribadi', c.id)),
-      a.chats && !list.length && !manual ? h('div', { className: 'mut', style: { padding: 16 } }, 'Tidak ada yang cocok. Ketik nomor lengkap dengan kode negara.') : null),
-    Btn({ onClick: a.runSend, disabled: !a.dest || !n, children: a.dest ? 'Kirim ' + n + ' stiker ke ' + a.dest.name : 'Pilih tujuan' })));
+      a.chats && !list.length && !manual ? h('div', { className: 'mut', style: { padding: 16 } }, 'Tidak ada yang cocok. Pakai "Ketik nomor sendiri" untuk nomor lain.') : null),
+    Btn({ onClick: () => a.runSend(), disabled: !a.dest || !n, children: a.dest ? 'Kirim ' + n + ' stiker ke ' + a.dest.name : 'Pilih tujuan' })));
 }
 
 const Fields = (a) => h('div', { className: 'card' },
@@ -432,6 +516,7 @@ const HELP = [
   { t: 'Tips supaya tidak diblokir', p: ['• Pakai nomor cadangan, bukan nomor utama.', '• Jangan mengirim terlalu banyak stiker dalam waktu singkat. Mulai dengan sedikit.', '• Hindari mengirim ke banyak orang yang tidak mengenalmu atau tidak mengharapkan pesan.', '• Jangan menautkan dan memutus tautan berulang kali dalam waktu dekat.', '• Kalau WhatsApp menolak atau memutus tautan, berhenti dulu beberapa jam sebelum mencoba lagi.', 'Cara ini tidak resmi, jadi tidak ada jaminan akunmu aman.'] },
   { t: 'Masalah yang sering muncul', qa: [
     ['Kode pairing gagal', 'Minta kode baru dan ketik kode yang sedang tampil, karena kode bisa berganti sendiri. Pastikan perangkat tertaut belum penuh (maksimal 4). Setelah dilogout, tunggu beberapa jam.'],
+    ['Tidak bisa kirim ke diri sendiri', 'WhatsApp kadang menolak pengiriman ke chat diri sendiri lewat cara tidak resmi. StikerCuy otomatis mencoba alamat alternatif; kalau tetap gagal, kirim ke grup atau nomor lain.'],
     ['Perangkat dilogout dari WhatsApp', 'Itu keputusan WhatsApp. Tunggu beberapa jam, hapus data aplikasi bila perlu, lalu tautkan ulang dengan nomor cadangan.'],
     ['Stiker terkirim tanpa suara', 'Pastikan videonya punya suara atau pilih audio .mp3. Kalau muncul peringatan "terkirim sebagai stiker biasa", buka Pengaturan → Diagnostik → Lihat log. Penerima juga perlu WhatsApp yang mendukung stiker bersuara.'],
     ['Stiker gagal terkirim atau terlalu besar', 'Pakai "Cek ukuran". Persingkat durasi, crop bagian yang penting, kurangi kecepatan atau ulangan, atau pilih video yang tidak terlalu ramai.'],
@@ -465,7 +550,7 @@ function Settings(a) {
       row('Tema', chevv(names[a.theme]), a.cycleTheme),
       h('div', { className: 'sr', key: 'h' }, h('b', null, 'Getar saat memilih'), h('button', { className: 'sw' + (a.haptic ? ' on' : ''), role: 'switch', 'aria-checked': a.haptic, 'aria-label': 'Getar saat memilih', onClick: a.toggleHaptic }, h('i')))),
     h('div', { className: 'cap' }, 'Lanjutan'), h('div', { className: 'card', style: { padding: '0 18px' } },
-      row('Bantuan & tutorial', chevv('Cara pakai, tips, masalah'), () => a.go('help')), row('Cek pembaruan', chevv(a.rel && a.rel.newer ? 'Tersedia' : verLabel(a.ver)), () => a.go('update')), row('Diagnostik', chevv('Tes ffmpeg & log'), () => a.go('diag')), row('Risiko akun', chevv('Baca'), () => a.go('risk')), row('Tentang', chevv(verLabel(a.ver)), () => a.go('about')))),
+      row('Tutorial menautkan', chevv('3 langkah'), () => a.go('tutorial')), row('Bantuan & tutorial', chevv('Cara pakai, tips, masalah'), () => a.go('help')), row('Cek pembaruan', chevv(a.rel && a.rel.newer ? 'Tersedia' : verLabel(a.ver)), () => a.go('update')), row('Diagnostik', chevv('Tes ffmpeg & log'), () => a.go('diag')), row('Risiko akun', chevv('Baca'), () => a.go('risk')), row('Tentang', chevv(verLabel(a.ver)), () => a.go('about')))),
     Nav({ on: 2, a }));
 }
 
@@ -514,7 +599,7 @@ function Update(a) {
 
 /* ---------- aplikasi ---------- */
 const WelcomeScreen = (a) => Welcome({ again: a.screen === 'risk', onOk: a.screen === 'risk' ? a.back : a.welcomed });
-const SCREENS = { splash: Splash, welcome: WelcomeScreen, risk: WelcomeScreen, link: Link, home: Home, editor: Editor, preview: Preview, sending: Sending, done: Done, settings: Settings, about: About, diag: Diag, update: Update, packedit: PackEdit, help: Help };
+const SCREENS = { splash: Splash, welcome: WelcomeScreen, risk: WelcomeScreen, link: Link, home: Home, editor: Editor, preview: Preview, sending: Sending, done: Done, settings: Settings, about: About, diag: Diag, update: Update, packedit: PackEdit, help: Help, tutorial: Tutorial };
 
 const loadMeta = (url, isV) => new Promise((res) => {
   const bad = { nw: 1, nh: 1, dur: 0 }, t = setTimeout(() => res(bad), 8000);
@@ -533,17 +618,29 @@ function App() {
   const [items, setItems] = useState([]), [cur, setCur] = useState(0), [focus, setFocus] = useState(0);
   const [pack, setPackS] = useState(''), [author, setAuthorS] = useState(''), [packId, setPackId] = useState(null), [editMode, setEditMode] = useState(false), [packs, setPacks] = useState([]);
   const [theme, setTheme] = useState(LS.get('theme', 'auto')), [haptic, setHaptic] = useState(LS.get('haptic', '1') === '1');
-  const [sheet, setSheet] = useState(false), [chats, setChats] = useState(null), [q, setQ] = useState(''), [tab, setTab] = useState('all'), [dest, setDest] = useState(null);
+  const [sheet, setSheet] = useState(false), [chats, setChats] = useState(null), [q, setQ] = useState(''), [tab, setTab] = useState('all'), [dest, setDest] = useState(null), [sheetMode, setSheetMode] = useState('list');
   const [est, setEst] = useState({}), [estBusy, setEstBusy] = useState(null), [send, setSend] = useState(null), [toastMsg, setToastMsg] = useState(''), [ver, setVer] = useState({ version: 'dev', build: 0 }), [rel, setRel] = useState(null), [updBusy, setUpdBusy] = useState(false);
   const itemsRef = useRef(items), screenRef = useRef(screen), prevRef = useRef('home'), seq = useRef(0), fileRef = useRef(null), tt = useRef(0), sendRef = useRef({ running: false, cancel: false });
-  const checked = useRef(false), dirty = useRef(false), armRef = useRef(false), resetRef = useRef(null);
-  itemsRef.current = items; screenRef.current = screen;
+  const checked = useRef(false), dirty = useRef(false), armRef = useRef(false), resetRef = useRef(null), stack = useRef(['splash']), sheetRef = useRef(false), sheetModeRef = useRef('list'), exitTimer = useRef(0), handleBackRef = useRef(null);
+  itemsRef.current = items; screenRef.current = screen; sheetRef.current = sheet; sheetModeRef.current = sheetMode;
 
   const toast = (m) => { setToastMsg(m); clearTimeout(tt.current); tt.current = setTimeout(() => setToastMsg(''), 3400); };
   const vib = () => { if (haptic && navigator.vibrate) { try { navigator.vibrate(12); } catch { /* abaikan */ } } };
-  const go = (s, replace) => { prevRef.current = screenRef.current; try { history[replace ? 'replaceState' : 'pushState']({ s }, ''); } catch { /* abaikan */ } setScreen(s); };
-  const back = () => { const s = screenRef.current; history.back(); setTimeout(() => { if (screenRef.current === s) go('home', true); }, 250); };
-  const closeSheet = () => history.back();
+  const go = (s, replace) => { prevRef.current = screenRef.current; if (replace) stack.current[stack.current.length - 1] = s; else stack.current.push(s); setScreen(s); };
+  const goRoot = (s) => { prevRef.current = screenRef.current; stack.current = [s]; setScreen(s); };
+  const closeSheet = () => { setSheet(false); setSheetMode('list'); if (screenRef.current === 'home' && itemsRef.current.length) resetRef.current(); };
+  const handleBack = () => {
+    const plan = backPlan({ sending: sendRef.current.running, sheet: sheetRef.current, sheetMode: sheetModeRef.current, screen: screenRef.current, dirty: dirty.current, armed: armRef.current, stack: stack.current, items: itemsRef.current.length });
+    if (plan.kind === 'arm') { armRef.current = true; setTimeout(() => { armRef.current = false; }, 3500); }
+    if (plan.toast && plan.kind !== 'root') toast(plan.toast);
+    if (plan.kind === 'sheet-list') setSheetMode('list');
+    else if (plan.kind === 'sheet-close') closeSheet();
+    else if (plan.kind === 'pop' || plan.kind === 'home') { prevRef.current = screenRef.current; stack.current = plan.stack; if (plan.reset) resetRef.current(); setScreen(plan.screen); }
+    return plan.kind;
+  };
+  handleBackRef.current = handleBack;
+  const back = () => { if (handleBackRef.current() === 'root') toast('Tekan Back sekali lagi untuk keluar'); };
+  const goTab = (n) => { if (n === screenRef.current) return; if (n === 'home') { if (stack.current[stack.current.length - 2] === 'home') handleBack(); else goRoot('home'); } else go(n); };
   const setPack = (v) => { dirty.current = true; setPackS(v); };
   const setAuthor = (v) => { dirty.current = true; setAuthorS(v); };
   const refreshPacks = () => DB.list().then(setPacks).catch(() => {});
@@ -626,7 +723,7 @@ function App() {
     if (link.state !== 'connected') { toast('Tautkan WhatsApp dulu.'); go('link'); return; }
     try {
       const its = await loadItems(pk); resetWork(); itemsRef.current = its; setItems(its); setPackS(pk.name); setAuthorS(pk.author); setPackId(pk.id); setDest(pk.dest || null); dirty.current = false;
-      history.pushState({ s: 'home', sheet: 1 }, ''); setSheet(true); loadChats();
+      setSheetMode('list'); setSheet(true); loadChats();
     } catch (e) { toast('Gagal memuat paket: ' + e.message); }
   };
   const editPack = async (pk) => {
@@ -634,17 +731,14 @@ function App() {
     catch (e) { toast('Gagal memuat paket: ' + e.message); }
   };
   const savePack = async () => {
-    try { await persistPack(); toast('Paket tersimpan'); setTimeout(() => { resetWork(); go('home', true); }, 400); } catch (e) { toast('Gagal menyimpan: ' + e.message); }
+    try { await persistPack(); toast('Paket tersimpan'); setTimeout(() => { resetWork(); goRoot('home'); }, 400); } catch (e) { toast('Gagal menyimpan: ' + e.message); }
   };
   const duplicatePack = async () => {
     const nm = pack.trim() ? pack.trim() + ' (salinan)' : '';
     try { await persistPack({ forceNew: true, name: nm }); setPackS(nm); toast('Paket digandakan. Kamu sekarang mengedit salinannya.'); } catch (e) { toast('Gagal menggandakan: ' + e.message); }
   };
-  const deletePack = async () => { try { if (packId) await DB.del(packId); refreshPacks(); resetWork(); go('home', true); toast('Paket dihapus'); } catch (e) { toast('Gagal menghapus: ' + e.message); } };
-  const backEdit = () => {
-    if (dirty.current && !armRef.current) { armRef.current = true; toast('Perubahan belum disimpan. Tekan kembali sekali lagi untuk membuang.'); setTimeout(() => { armRef.current = false; }, 3500); return; }
-    back();
-  };
+  const deletePack = async () => { try { if (packId) await DB.del(packId); refreshPacks(); resetWork(); goRoot('home'); toast('Paket dihapus'); } catch (e) { toast('Gagal menghapus: ' + e.message); } };
+  const backEdit = () => back();
 
   const openSheet = () => {
     const sel = items.filter((i) => i.selected);
@@ -653,18 +747,20 @@ function App() {
     if (failIdx >= 0) toast('Stiker ' + (items.indexOf(sel[failIdx]) + 1) + ' kemungkinan gagal: ' + (est[sel[failIdx].id].message || 'terlalu besar'));
     const bad = sel.find((i) => i.audioMode === 'file' && !i.audio);
     if (bad) { setCur(items.indexOf(bad)); go('editor'); return toast('Pilih file .mp3 untuk stiker ini atau matikan suaranya.'); }
-    history.pushState({ s: 'preview', sheet: 1 }, ''); setSheet(true); loadChats(); return undefined;
+    setSheetMode('list'); setSheet(true); loadChats(); return undefined;
   };
-  const runSend = async () => {
+  const runSend = async (override) => {
+    const d = override && override.id ? override : dest;
     const sel = itemsRef.current.filter((i) => i.selected);
-    if (!sel.length || !dest) return;
+    if (!sel.length || !d) return;
+    setDest(d);
     const rows = sel.map((i) => ({ kind: i.kind, st: 'wait', msg: '', sound: false })), push = () => setSend({ rows: rows.map((r) => ({ ...r })) });
-    sendRef.current = { running: true, cancel: false }; setSheet(false); push(); go('sending', true);
+    sendRef.current = { running: true, cancel: false }; setSheet(false); push(); go('sending');
     for (let n = 0; n < sel.length; n++) {
       if (sendRef.current.cancel) { for (let k = n; k < rows.length; k++) rows[k].st = 'skip'; break; }
       const it = sel[n], r = rows[n]; r.st = 'run'; push();
       try {
-        const fd = itemForm(it, { to: dest.id, pack, author, idx: n, total: sel.length, dname: dest.name, gap: n < sel.length - 1 ? '1' : '0' });
+        const fd = itemForm(it, { to: d.id, pack, author, idx: n, total: sel.length, dname: d.name, gap: n < sel.length - 1 ? '1' : '0' });
         const j = await api('/api/send', { method: 'POST', body: fd });
         r.st = 'ok'; r.sound = !!j.sound; r.msg = [j.warning, ...(j.notes || [])].filter(Boolean).join(' · ');
       } catch (e) { r.st = 'err'; r.msg = e.message + (e.detail ? ' — ' + e.detail : ''); }
@@ -673,25 +769,22 @@ function App() {
     sendRef.current.running = false; push();
     api('/api/fg', { method: 'POST', body: '{"action":"stop"}', headers: { 'Content-Type': 'application/json' } }).catch(() => {});
     if (rows.some((r) => r.st === 'ok')) {
-      try { if (packId && !dirty.current && !editMode) { await DB.touch(packId, { dest }); refreshPacks(); } else await persistPack({ dest, onlySelected: true }); }
+      try { if (packId && !dirty.current && !editMode) { await DB.touch(packId, { dest: d }); refreshPacks(); } else await persistPack({ dest: d, onlySelected: true }); }
       catch (e) { toast('Paket tidak tersimpan: ' + e.message); }
     }
     vib(); go('done', true);
   };
-  const finish = () => { resetWork(); go('home', true); };
-  const welcomed = () => { LS.set('welcomed', '1'); go(link.state === 'connected' ? 'home' : 'link', true); };
+  const finish = () => { resetWork(); goRoot('home'); };
+  const welcomed = () => { LS.set('welcomed', '1'); if (!LS.get('tutorial') && link.state !== 'connected') go('tutorial', true); else goRoot(link.state === 'connected' ? 'home' : 'link'); };
+  const tutorialDone = () => { LS.set('tutorial', '1'); if (stack.current.length > 1) handleBack(); else goRoot(link.state === 'connected' ? 'home' : 'link'); };
   const checkUpdate = async () => { setUpdBusy(true); try { setRel(await api('/api/update')); } catch (e) { setRel({ error: e.message }); } setUpdBusy(false); };
 
   useEffect(() => {
-    try { history.replaceState({ s: 'splash' }, ''); } catch { /* abaikan */ }
-    const on = (e) => {
-      if (sendRef.current.running) { history.pushState({ s: 'sending' }, ''); return; }
-      let s = (e.state && e.state.s) || 'home';
-      if (s === 'splash' || s === 'sending' || s === 'done') s = 'home';
-      if ((s === 'editor' || s === 'preview' || s === 'packedit') && !itemsRef.current.length) s = 'home';
-      const sh = !!(e.state && e.state.sheet) && (s === 'preview' || s === 'home');
-      setSheet(sh); setScreen(s);
-      if (s === 'home' && !sh && itemsRef.current.length) resetRef.current();
+    try { history.replaceState({ r: 1 }, ''); history.pushState({ r: 0 }, ''); } catch { /* abaikan */ }
+    const on = () => {
+      const r = handleBackRef.current();
+      if (r === 'root') { toast('Tekan Back sekali lagi untuk keluar'); clearTimeout(exitTimer.current); exitTimer.current = setTimeout(() => { try { history.pushState({ r: 0 }, ''); } catch { /* abaikan */ } }, 2500); }
+      else { try { history.pushState({ r: 0 }, ''); } catch { /* abaikan */ } }
     };
     window.addEventListener('popstate', on); return () => window.removeEventListener('popstate', on);
   }, []);
@@ -702,9 +795,9 @@ function App() {
   }, []);
   useEffect(() => {
     if (screen !== 'splash' || !linkOk) return undefined;
-    const t = setTimeout(() => go(LS.get('welcomed') ? 'home' : 'welcome', true), 900); return () => clearTimeout(t);
+    const t = setTimeout(() => goRoot(LS.get('welcomed') ? 'home' : 'welcome'), FROM_LOADER ? 0 : 900); return () => clearTimeout(t);
   }, [screen, linkOk]);
-  useEffect(() => { if (screen === 'link' && link.state === 'connected') go('home', true); }, [screen, link.state]);
+  useEffect(() => { if (screen === 'link' && link.state === 'connected') goRoot('home'); }, [screen, link.state]);
   useEffect(() => { api('/api/version').then(setVer).catch(() => {}); refreshPacks(); }, []);
   useEffect(() => { if (screen === 'home' && !checked.current) { checked.current = true; checkUpdate(); } }, [screen]);
   useEffect(() => {
@@ -714,14 +807,14 @@ function App() {
   }, [theme]);
 
   const a = {
-    screen, go, back, link, ready: linkOk, items, cur, setCur, focus, setFocus, upd, remove, newPack, pickFiles, replaceFile,
-    finishEdit: () => { setFocus(cur); if (editMode || prevRef.current === 'preview') back(); else go('preview'); },
+    screen, go, goTab, back, toast, tutorialDone, sheetMode, setSheetMode, link, ready: linkOk, items, cur, setCur, focus, setFocus, upd, remove, newPack, pickFiles, replaceFile,
+    finishEdit: () => { setFocus(cur); if (editMode || stack.current[stack.current.length - 2] === 'preview') handleBack(); else go('preview'); },
     pack, setPack, author, setAuthor, packs, editMode, reuse, editPack, savePack, deletePack, backEdit,
     theme, cycleTheme: () => { const n = { auto: 'light', light: 'dark', dark: 'auto' }[theme]; setTheme(n); LS.set('theme', n); },
     est, estBusy, estimateItem, estimateAll, moveItem, dupItem, duplicatePack,
     ver, rel, updBusy, checkUpdate, haptic, toggleHaptic: () => { setHaptic(!haptic); LS.set('haptic', haptic ? '0' : '1'); },
     sheet, openSheet, closeSheet, chats, q, setQ, tab, setTab, dest, setDest, runSend, send, cancelSend: () => { sendRef.current.cancel = true; },
-    finish, again: () => { setDest(null); setSend(null); go('preview', true); },
+    finish, again: () => { setSend(null); setDest(null); stack.current.pop(); if (!stack.current.length) stack.current = ['home']; const s = stack.current[stack.current.length - 1]; setScreen(s); if (s !== 'preview') { setSheetMode('list'); setSheet(true); loadChats(); } },
     logout: async () => { try { await api('/api/logout', { method: 'POST' }); setChats(null); } catch (e) { toast(e.message); } }, welcomed,
   };
   const Comp = SCREENS[screen] || Home;
@@ -730,6 +823,6 @@ function App() {
     toastMsg ? h('div', { className: 'toast', role: 'status' }, toastMsg) : null);
 }
 
-if (window.__SC_TEST) { window.__SC_TEST.exp = { Splash, WelcomeScreen, Link, Home, Editor, Preview, Sheet, Sending, Done, Settings, About, Diag, Update, PackEdit, Help, Avatar, Fields, DB, CropView, Filmstrip, Stage, App }; return; }
+if (window.__SC_TEST) { window.__SC_TEST.exp = { Splash, WelcomeScreen, Link, Home, Editor, Preview, Sheet, Sending, Done, Settings, About, Diag, Update, PackEdit, Help, Tutorial, NumberPane, backPlan, Avatar, Fields, DB, CropView, Filmstrip, Stage, App }; return; }
 ReactDOM.createRoot(root).render(h(App));
 })();
