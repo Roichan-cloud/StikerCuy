@@ -96,7 +96,14 @@ console.log('OK  skeleton shimmer saat memuat chat dan avatar');
   assert.strictEqual(k({ stack: ['home', 'packedit'], screen: 'packedit', dirty: true, items: 2 }).kind, 'arm');
   assert.strictEqual(k({ stack: ['home', 'packedit'], screen: 'packedit', dirty: true, armed: true, items: 2 }).kind, 'pop');
   assert.strictEqual(k({ stack: ['home'], screen: 'home' }).kind, 'root'); assert.strictEqual(k({ stack: ['welcome'], screen: 'welcome' }).kind, 'root');
+  const rb = E.rootBack; assert.strictEqual(rb(1000, 0).exit, false); assert.strictEqual(rb(2000, 1000).exit, true); assert.strictEqual(rb(5000, 1000).exit, false);
   console.log('OK  tombol Back: kembali ke layar sebelumnya; keluar hanya dari Beranda (tekan dua kali)'); }
+{ const fs2 = require('node:fs'), path2 = require('node:path');
+  const css = fs2.readFileSync(path2.join(__dirname, '..', 'public', 'app.css'), 'utf8'), html = fs2.readFileSync(path2.join(__dirname, '..', 'public', 'index.html'), 'utf8'), js = fs2.readFileSync(path2.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  assert.ok(!/<body[^>]*style=/.test(html), 'tidak boleh ada latar hijau permanen di <body>'); assert.ok(html.includes('class="boot"'));
+  assert.ok(css.lastIndexOf('body.boot') > css.indexOf('body{background:var(--bg)'), 'body.boot harus setelah aturan body supaya menang');
+  assert.ok(js.includes("classList.remove('boot')") && js.includes('window.__scBack'));
+  console.log('OK  latar hijau awal dilepas setelah aplikasi tampil (tidak ada kedipan hijau antar layar)'); }
 
 // ---- penyimpanan paket (IndexedDB palsu) ----
 const stores = { packs: new Map(), blobs: new Map() };

@@ -83,6 +83,8 @@ async function copyText(txt) {
   try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(txt); return true; } } catch { /* coba cara lama */ }
   try { const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); document.body.removeChild(ta); return !!ok; } catch { return false; }
 }
+/** Di Beranda: Back pertama hanya memberi petunjuk, Back kedua dalam 2,5 detik keluar. */
+const rootBack = (now, armAt) => (armAt && now - armAt < 2500 ? { exit: true, armAt } : { exit: false, armAt: now });
 /** Menentukan apa yang terjadi saat tombol Back ditekan. Murni (tanpa efek samping) supaya bisa diuji. */
 function backPlan(o) {
   if (o.sending) return { kind: 'block', toast: 'Sedang mengirim. Tunggu sampai selesai.' };
@@ -621,7 +623,7 @@ function App() {
   const [sheet, setSheet] = useState(false), [chats, setChats] = useState(null), [q, setQ] = useState(''), [tab, setTab] = useState('all'), [dest, setDest] = useState(null), [sheetMode, setSheetMode] = useState('list');
   const [est, setEst] = useState({}), [estBusy, setEstBusy] = useState(null), [send, setSend] = useState(null), [toastMsg, setToastMsg] = useState(''), [ver, setVer] = useState({ version: 'dev', build: 0 }), [rel, setRel] = useState(null), [updBusy, setUpdBusy] = useState(false);
   const itemsRef = useRef(items), screenRef = useRef(screen), prevRef = useRef('home'), seq = useRef(0), fileRef = useRef(null), tt = useRef(0), sendRef = useRef({ running: false, cancel: false });
-  const checked = useRef(false), dirty = useRef(false), armRef = useRef(false), resetRef = useRef(null), stack = useRef(['splash']), sheetRef = useRef(false), sheetModeRef = useRef('list'), exitTimer = useRef(0), handleBackRef = useRef(null);
+  const rootArm = useRef(0), checked = useRef(false), dirty = useRef(false), armRef = useRef(false), resetRef = useRef(null), stack = useRef(['splash']), sheetRef = useRef(false), sheetModeRef = useRef('list'), exitTimer = useRef(0), handleBackRef = useRef(null);
   itemsRef.current = items; screenRef.current = screen; sheetRef.current = sheet; sheetModeRef.current = sheetMode;
 
   const toast = (m) => { setToastMsg(m); clearTimeout(tt.current); tt.current = setTimeout(() => setToastMsg(''), 3400); };
@@ -780,6 +782,14 @@ function App() {
   const checkUpdate = async () => { setUpdBusy(true); try { setRel(await api('/api/update')); } catch (e) { setRel({ error: e.message }); } setUpdBusy(false); };
 
   useEffect(() => {
+    try { document.body.classList.remove('boot'); } catch { /* abaikan */ }
+    // Di aplikasi Android: tombol Back ditangani native lewat fungsi ini (lihat MainActivity.java)
+    window.__scBack = () => {
+      const r = handleBackRef.current(); if (r !== 'root') return 'handled';
+      const x = rootBack(Date.now(), rootArm.current); rootArm.current = x.armAt; if (x.exit) return 'exit';
+      toast('Tekan Back sekali lagi untuk keluar'); return 'handled';
+    };
+    // Cadangan untuk browser biasa (Termux): entri riwayat cadangan agar Back ditangkap
     try { history.replaceState({ r: 1 }, ''); history.pushState({ r: 0 }, ''); } catch { /* abaikan */ }
     const on = () => {
       const r = handleBackRef.current();
@@ -823,6 +833,6 @@ function App() {
     toastMsg ? h('div', { className: 'toast', role: 'status' }, toastMsg) : null);
 }
 
-if (window.__SC_TEST) { window.__SC_TEST.exp = { Splash, WelcomeScreen, Link, Home, Editor, Preview, Sheet, Sending, Done, Settings, About, Diag, Update, PackEdit, Help, Tutorial, NumberPane, backPlan, Avatar, Fields, DB, CropView, Filmstrip, Stage, App }; return; }
+if (window.__SC_TEST) { window.__SC_TEST.exp = { Splash, WelcomeScreen, Link, Home, Editor, Preview, Sheet, Sending, Done, Settings, About, Diag, Update, PackEdit, Help, Tutorial, NumberPane, backPlan, rootBack, Avatar, Fields, DB, CropView, Filmstrip, Stage, App }; return; }
 ReactDOM.createRoot(root).render(h(App));
 })();

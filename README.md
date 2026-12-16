@@ -61,3 +61,7 @@ Paket yang sudah terkirim disimpan di penyimpanan aplikasi (IndexedDB): metadata
 - **Kirim ke nomor sendiri:** "Ketik nomor sendiri" di pemilih tujuan, dengan pengecekan terdaftar atau tidak di WhatsApp dan 5 nomor terakhir.
 - **Kirim ke diri sendiri:** jika alamat pertama ditolak (bad-request), alamat alternatif (nomor ↔ LID) dicoba otomatis.
 - **Splash tidak ganda:** layar pembuka hijau (HTML) dan splash di dalam aplikasi dibuat identik dan tanpa animasi masuk; saat dibuka dari layar pembuka, splash kedua langsung dilewati.
+
+## 0.4.1
+- **Back:** `MainActivity.java` kini menangkap tombol Back dan menanyakannya ke halaman (`window.__scBack`). Tidak lagi bergantung pada riwayat browser (yang bisa dilewati WebView karena entri dibuat tanpa sentuhan pengguna).
+- **Kedipan hijau:** latar hijau awal (`body.boot`) dilepas begitu aplikasi tampil; tema gelap/terang diterapkan sebelum CSS dimuat.
