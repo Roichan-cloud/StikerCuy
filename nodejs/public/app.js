@@ -95,7 +95,7 @@ function backPlan(o) {
     if (['editor', 'preview', 'packedit'].includes(s) && !o.items) return { kind: 'pop', stack: ['home'], screen: 'home', reset: false };
     return { kind: 'pop', stack: rest, screen: s, reset: s === 'home' && o.items > 0 };
   }
-  if (!['home', 'welcome', 'splash'].includes(o.screen)) return { kind: 'home', stack: ['home'], screen: 'home', reset: o.items > 0 };
+  if (!['home', 'welcome', 'splash', 'forceupdate'].includes(o.screen)) return { kind: 'home', stack: ['home'], screen: 'home', reset: o.items > 0 };
   return { kind: 'root', toast: 'Tekan Back sekali lagi untuk keluar' };
 }
 const CODES = [['62', 'Indonesia'], ['60', 'Malaysia'], ['65', 'Singapura'], ['673', 'Brunei'], ['66', 'Thailand'], ['63', 'Filipina'], ['61', 'Australia'], ['91', 'India'], ['81', 'Jepang'], ['82', 'Korea Selatan'], ['86', 'Tiongkok'], ['966', 'Arab Saudi'], ['971', 'UEA'], ['20', 'Mesir'], ['90', 'Turki'], ['44', 'Inggris'], ['49', 'Jerman'], ['31', 'Belanda'], ['1', 'AS/Kanada'], ['55', 'Brasil']];
@@ -582,26 +582,67 @@ function Diag(a) {
     txt ? h('div', { className: 'pre' }, txt) : null));
 }
 
+function UpdatePanel({ a }) {
+  const [st, setSt] = useState(a.initUp || { phase: 'idle' }), [msg, setMsg] = useState(''), [perm, setPerm] = useState(false), L = a.rel && a.rel.latest ? a.rel.latest : null;
+  const mb = (n) => (n / 1048576).toFixed(1), pct = st.total ? Math.min(100, Math.round((st.received / st.total) * 100)) : 0;
+  const install = async () => {
+    try {
+      const r = await api('/api/update/install', { method: 'POST' });
+      if (r.ok) { setPerm(false); setMsg('Layar pemasangan Android terbuka. Ketuk "Perbarui", lalu buka StikerCuy lagi.'); }
+      else if (r.needPermission) { setPerm(true); setMsg('Izinkan StikerCuy memasang aplikasi, lalu kembali ke sini dan ketuk "Pasang sekarang".'); }
+      else setMsg(r.error || 'Gagal membuka pemasangan.');
+    } catch (e) { setMsg(e.message); }
+  };
+  const start = async () => { setMsg(''); setPerm(false); try { setSt(await api('/api/update/start', { method: 'POST' })); } catch (e) { setMsg(e.message); } };
+  const cancel = async () => { try { setSt(await api('/api/update/cancel', { method: 'POST' })); } catch { /* abaikan */ } };
+  const openSettings = async () => { try { await api('/api/update/settings', { method: 'POST' }); } catch (e) { setMsg(e.message); } };
+  useEffect(() => {
+    if (!['downloading', 'verifying'].includes(st.phase)) return undefined;
+    let dead = false; const t = setInterval(async () => { try { const s = await api('/api/update/status'); if (!dead) setSt(s); } catch { /* abaikan */ } }, 600);
+    return () => { dead = true; clearInterval(t); };
+  }, [st.phase]);
+  useEffect(() => { if (st.phase === 'ready' && !perm) install(); }, [st.phase]);
+  const gap = (x) => h('div', { style: { marginTop: 12 } }, x);
+  let ctl;
+  if (st.phase === 'unsupported') ctl = h('div', null, h('div', { className: 'warnc' }, 'Pemasangan otomatis hanya tersedia di aplikasi Android.'), L && L.apk ? gap(h('a', { className: 'btn pri', href: L.apk }, 'Unduh lewat browser')) : null);
+  else if (st.phase === 'downloading' || st.phase === 'verifying') ctl = h('div', null,
+    h('div', { className: 'row', style: { justifyContent: 'space-between', fontSize: 14, marginBottom: 8 } }, h('b', null, st.phase === 'verifying' ? 'Memeriksa file…' : 'Mengunduh…'), h('span', { className: 'mut' }, pct + '% · ' + mb(st.received) + (st.total ? ' / ' + mb(st.total) : '') + ' MB')),
+    h('div', { className: 'pbar' }, h('i', { style: { width: pct + '%' } })), gap(Btn({ k: 'sec', onClick: cancel, children: 'Batal' })));
+  else if (st.phase === 'ready' || st.phase === 'installing') ctl = h('div', null,
+    msg ? h('div', { className: perm ? 'warnc' : 'card', style: { fontSize: 14 } }, msg) : h('div', { className: 'card row', style: { gap: 12 } }, h('div', { className: 'sp' }), h('div', null, 'Membuka pemasangan…')),
+    perm ? gap(Btn({ k: 'sec', onClick: openSettings, children: 'Buka pengaturan izin' })) : null, gap(Btn({ onClick: install, children: 'Pasang sekarang' })));
+  else ctl = h('div', null, st.error ? h('div', { className: 'warnc' }, st.error) : null, msg ? h('div', { className: 'warnc' }, msg) : null, gap(Btn({ onClick: start, children: st.error ? 'Coba lagi' : 'Perbarui sekarang' })));
+  return h('div', null,
+    L ? h('div', { className: 'card' }, h('div', { className: 'sora', style: { fontSize: 20 } }, 'Versi baru tersedia'),
+      h('div', { className: 'mut small', style: { marginTop: 4 } }, L.name + (L.size ? ' · ' + Math.round(L.size / 1048576) + ' MB' : '')),
+      L.notes ? h('div', { style: { marginTop: 12, fontSize: 14, whiteSpace: 'pre-wrap', lineHeight: '20px' } }, L.notes) : null) : null,
+    h('div', { style: { height: 14 } }), ctl,
+    st.phase === 'idle' || st.phase === 'error' ? h('div', { className: 'mut small', style: { marginTop: 14 } }, 'Setelah diunduh, Android meminta konfirmasi. Ketuk Perbarui; aplikasi menutup, lalu buka lagi. Data dan tautan WhatsApp tetap ada.') : null);
+}
+
+function ForceUpdate(a) {
+  return h('div', { className: 'screen' }, h('div', { className: 'scroll', style: { paddingTop: 28 } },
+    h('img', { src: '/logo.png', className: 'logo', style: { width: 72, height: 72, borderRadius: 20 }, alt: '' }),
+    h('h1', { style: { fontSize: 28, margin: '18px 0 8px' } }, 'Pembaruan wajib'),
+    h('div', { className: 'mut', style: { fontSize: 15, lineHeight: '22px', marginBottom: 16 } }, 'Versi StikerCuy yang kamu pakai (' + verLabel(a.ver) + ') sudah tidak bisa dipakai. Perbarui dulu untuk melanjutkan.'),
+    h(UpdatePanel, { a })));
+}
+
 function Update(a) {
-  useEffect(() => { if (!a.rel && !a.relBusy) a.checkUpdate(); }, []);
+  useEffect(() => { if (!a.rel && !a.updBusy) a.checkUpdate(); }, []);
   const u = a.rel; let body;
-  if (a.relBusy || !u) body = h('div', { className: 'card row', style: { gap: 14 } }, h('div', { className: 'sp' }), h('div', null, 'Memeriksa pembaruan…'));
+  if (a.updBusy || !u) body = h('div', { className: 'card row', style: { gap: 14 } }, h('div', { className: 'sp' }), h('div', null, 'Memeriksa pembaruan…'));
   else if (u.error) body = h('div', { className: 'warnc' }, u.error);
-  else if (u.newer) body = h('div', null,
-    h('div', { className: 'card' }, h('div', { className: 'sora', style: { fontSize: 20 } }, 'Versi baru tersedia'),
-      h('div', { className: 'mut small', style: { marginTop: 4 } }, u.latest.name + (u.latest.size ? ' · ' + Math.round(u.latest.size / 1048576) + ' MB' : '')),
-      u.latest.notes ? h('div', { style: { marginTop: 12, fontSize: 14, whiteSpace: 'pre-wrap', lineHeight: '20px' } }, u.latest.notes) : null),
-    h('div', { className: 'mut small', style: { margin: '14px 4px' } }, 'Setelah selesai diunduh, buka filenya lalu pilih Perbarui. Data dan tautan WhatsApp tetap ada.'),
-    h('a', { className: 'btn pri', href: u.latest.apk }, 'Unduh pembaruan'));
+  else if (u.newer) body = h(UpdatePanel, { a });
   else body = h('div', { className: 'card row', style: { gap: 14 } }, h('div', { className: 'ok' }, Ic('check', 16)), h('div', null, h('b', null, 'Sudah versi terbaru'), h('div', { className: 'mut small' }, verLabel(a.ver))));
   return h('div', { className: 'screen' }, Top({ t: 'Pembaruan', s: verLabel(a.ver), onBack: a.back }), h('div', { className: 'scroll' }, body),
-    h('div', { className: 'foot' }, Btn({ k: 'sec', onClick: a.checkUpdate, disabled: a.relBusy, children: 'Periksa lagi' }),
+    h('div', { className: 'foot' }, Btn({ k: 'sec', onClick: a.checkUpdate, disabled: a.updBusy, children: 'Periksa lagi' }),
       u && u.latest && u.latest.page ? h('a', { className: 'btn txt', href: u.latest.page }, 'Buka halaman rilis') : null));
 }
 
 /* ---------- aplikasi ---------- */
 const WelcomeScreen = (a) => Welcome({ again: a.screen === 'risk', onOk: a.screen === 'risk' ? a.back : a.welcomed });
-const SCREENS = { splash: Splash, welcome: WelcomeScreen, risk: WelcomeScreen, link: Link, home: Home, editor: Editor, preview: Preview, sending: Sending, done: Done, settings: Settings, about: About, diag: Diag, update: Update, packedit: PackEdit, help: Help, tutorial: Tutorial };
+const SCREENS = { splash: Splash, welcome: WelcomeScreen, risk: WelcomeScreen, link: Link, home: Home, editor: Editor, preview: Preview, sending: Sending, done: Done, settings: Settings, about: About, diag: Diag, update: Update, packedit: PackEdit, help: Help, tutorial: Tutorial, forceupdate: ForceUpdate };
 
 const loadMeta = (url, isV) => new Promise((res) => {
   const bad = { nw: 1, nh: 1, dur: 0 }, t = setTimeout(() => res(bad), 8000);
@@ -621,9 +662,10 @@ function App() {
   const [pack, setPackS] = useState(''), [author, setAuthorS] = useState(''), [packId, setPackId] = useState(null), [editMode, setEditMode] = useState(false), [packs, setPacks] = useState([]);
   const [theme, setTheme] = useState(LS.get('theme', 'auto')), [haptic, setHaptic] = useState(LS.get('haptic', '1') === '1');
   const [sheet, setSheet] = useState(false), [chats, setChats] = useState(null), [q, setQ] = useState(''), [tab, setTab] = useState('all'), [dest, setDest] = useState(null), [sheetMode, setSheetMode] = useState('list');
-  const [est, setEst] = useState({}), [estBusy, setEstBusy] = useState(null), [send, setSend] = useState(null), [toastMsg, setToastMsg] = useState(''), [ver, setVer] = useState({ version: 'dev', build: 0 }), [rel, setRel] = useState(null), [updBusy, setUpdBusy] = useState(false);
+  const [est, setEst] = useState({}), [estBusy, setEstBusy] = useState(null), [send, setSend] = useState(null), [toastMsg, setToastMsg] = useState(''), [ver, setVer] = useState({ version: 'dev', build: 0 }), [rel, setRel] = useState(null), [updBusy, setUpdBusy] = useState(false), [relChecked, setRelChecked] = useState(false), [waited, setWaited] = useState(false);
+  const forced = !!(rel && rel.newer && rel.mandatory !== false);
   const itemsRef = useRef(items), screenRef = useRef(screen), prevRef = useRef('home'), seq = useRef(0), fileRef = useRef(null), tt = useRef(0), sendRef = useRef({ running: false, cancel: false });
-  const rootArm = useRef(0), checked = useRef(false), dirty = useRef(false), armRef = useRef(false), resetRef = useRef(null), stack = useRef(['splash']), sheetRef = useRef(false), sheetModeRef = useRef('list'), exitTimer = useRef(0), handleBackRef = useRef(null);
+  const rootArm = useRef(0), lastCheck = useRef(0), dirty = useRef(false), armRef = useRef(false), resetRef = useRef(null), stack = useRef(['splash']), sheetRef = useRef(false), sheetModeRef = useRef('list'), exitTimer = useRef(0), handleBackRef = useRef(null);
   itemsRef.current = items; screenRef.current = screen; sheetRef.current = sheet; sheetModeRef.current = sheetMode;
 
   const toast = (m) => { setToastMsg(m); clearTimeout(tt.current); tt.current = setTimeout(() => setToastMsg(''), 3400); };
@@ -779,7 +821,12 @@ function App() {
   const finish = () => { resetWork(); goRoot('home'); };
   const welcomed = () => { LS.set('welcomed', '1'); if (!LS.get('tutorial') && link.state !== 'connected') go('tutorial', true); else goRoot(link.state === 'connected' ? 'home' : 'link'); };
   const tutorialDone = () => { LS.set('tutorial', '1'); if (stack.current.length > 1) handleBack(); else goRoot(link.state === 'connected' ? 'home' : 'link'); };
-  const checkUpdate = async () => { setUpdBusy(true); try { setRel(await api('/api/update')); } catch (e) { setRel({ error: e.message }); } setUpdBusy(false); };
+  const checkUpdate = async () => {
+    setUpdBusy(true); lastCheck.current = Date.now();
+    // jika pemeriksaan gagal, pembaruan wajib yang sudah diketahui tetap berlaku
+    try { const r = await api('/api/update'); setRel((p) => (r.error && p && p.newer ? p : r)); } catch (e) { setRel((p) => (p && p.newer ? p : { error: e.message })); }
+    setUpdBusy(false); setRelChecked(true);
+  };
 
   useEffect(() => {
     try { document.body.classList.remove('boot'); } catch { /* abaikan */ }
@@ -803,13 +850,18 @@ function App() {
     const tick = async () => { try { const s = await api('/api/status'); if (!dead) { setLink(s); setLinkOk(true); } } catch { /* server belum siap */ } if (!dead) setTimeout(tick, 1500); };
     tick(); return () => { dead = true; };
   }, []);
+  useEffect(() => { const w = setTimeout(() => setWaited(true), 5000); return () => clearTimeout(w); }, []);
   useEffect(() => {
-    if (screen !== 'splash' || !linkOk) return undefined;
-    const t = setTimeout(() => goRoot(LS.get('welcomed') ? 'home' : 'welcome'), FROM_LOADER ? 0 : 900); return () => clearTimeout(t);
-  }, [screen, linkOk]);
+    if (screen !== 'splash' || !linkOk || (!relChecked && !waited)) return undefined;
+    const t = setTimeout(() => goRoot(forced ? 'forceupdate' : LS.get('welcomed') ? 'home' : 'welcome'), FROM_LOADER ? 0 : 900); return () => clearTimeout(t);
+  }, [screen, linkOk, relChecked, waited, forced]);
+  useEffect(() => { if (forced && !['splash', 'forceupdate', 'sending', 'done'].includes(screen) && !sendRef.current.running) goRoot('forceupdate'); }, [forced, screen]);
   useEffect(() => { if (screen === 'link' && link.state === 'connected') goRoot('home'); }, [screen, link.state]);
-  useEffect(() => { api('/api/version').then(setVer).catch(() => {}); refreshPacks(); }, []);
-  useEffect(() => { if (screen === 'home' && !checked.current) { checked.current = true; checkUpdate(); } }, [screen]);
+  useEffect(() => {
+    api('/api/version').then(setVer).catch(() => {}); refreshPacks(); checkUpdate();
+    const vis = () => { if (document.visibilityState === 'visible' && Date.now() - lastCheck.current > 300000) checkUpdate(); };
+    document.addEventListener('visibilitychange', vis); return () => document.removeEventListener('visibilitychange', vis);
+  }, []);
   useEffect(() => {
     const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
     const ap = () => document.documentElement.setAttribute('data-theme', theme === 'dark' || (theme === 'auto' && mq && mq.matches) ? 'dark' : 'light');
@@ -822,7 +874,7 @@ function App() {
     pack, setPack, author, setAuthor, packs, editMode, reuse, editPack, savePack, deletePack, backEdit,
     theme, cycleTheme: () => { const n = { auto: 'light', light: 'dark', dark: 'auto' }[theme]; setTheme(n); LS.set('theme', n); },
     est, estBusy, estimateItem, estimateAll, moveItem, dupItem, duplicatePack,
-    ver, rel, updBusy, checkUpdate, haptic, toggleHaptic: () => { setHaptic(!haptic); LS.set('haptic', haptic ? '0' : '1'); },
+    ver, rel, forced, relChecked, updBusy, checkUpdate, haptic, toggleHaptic: () => { setHaptic(!haptic); LS.set('haptic', haptic ? '0' : '1'); },
     sheet, openSheet, closeSheet, chats, q, setQ, tab, setTab, dest, setDest, runSend, send, cancelSend: () => { sendRef.current.cancel = true; },
     finish, again: () => { setSend(null); setDest(null); stack.current.pop(); if (!stack.current.length) stack.current = ['home']; const s = stack.current[stack.current.length - 1]; setScreen(s); if (s !== 'preview') { setSheetMode('list'); setSheet(true); loadChats(); } },
     logout: async () => { try { await api('/api/logout', { method: 'POST' }); setChats(null); } catch (e) { toast(e.message); } }, welcomed,
@@ -833,6 +885,6 @@ function App() {
     toastMsg ? h('div', { className: 'toast', role: 'status' }, toastMsg) : null);
 }
 
-if (window.__SC_TEST) { window.__SC_TEST.exp = { Splash, WelcomeScreen, Link, Home, Editor, Preview, Sheet, Sending, Done, Settings, About, Diag, Update, PackEdit, Help, Tutorial, NumberPane, backPlan, rootBack, Avatar, Fields, DB, CropView, Filmstrip, Stage, App }; return; }
+if (window.__SC_TEST) { window.__SC_TEST.exp = { Splash, WelcomeScreen, Link, Home, Editor, Preview, Sheet, Sending, Done, Settings, About, Diag, Update, PackEdit, Help, Tutorial, NumberPane, backPlan, rootBack, UpdatePanel, ForceUpdate, Avatar, Fields, DB, CropView, Filmstrip, Stage, App }; return; }
 ReactDOM.createRoot(root).render(h(App));
 })();

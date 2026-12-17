@@ -2,9 +2,14 @@ package app.stikersuara;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 import android.util.Log;
+import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -21,7 +26,9 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -101,6 +108,7 @@ public class FfmpegPlugin extends Plugin {
     o.put("port", server.getLocalPort());
     o.put("token", token);
     o.put("binDir", binDir.getAbsolutePath());
+    o.put("cacheDir", getContext().getCacheDir().getAbsolutePath());
     call.resolve(o);
   }
 
@@ -133,6 +141,7 @@ public class FfmpegPlugin extends Plugin {
       }
       JSONObject req = new JSONObject(new String(body, StandardCharsets.UTF_8));
       if ("/fg".equals(path)) { respond(sock, 200, fg(req)); return; }
+      if ("/install".equals(path)) { respond(sock, 200, install(req)); return; }
       respond(sock, 200, run(req));
     } catch (Exception e) {
       Log.e(TAG, "permintaan gagal", e);
@@ -157,6 +166,63 @@ public class FfmpegPlugin extends Plugin {
       Log.e(TAG, "layanan latar belakang gagal", e);
       return out.put("ok", false).put("error", String.valueOf(e.getMessage()));
     }
+  }
+
+  /** Pembaruan dalam aplikasi: izin "pasang aplikasi tidak dikenal", verifikasi APK, lalu buka pemasang Android. */
+  private JSONObject install(JSONObject req) throws Exception {
+    JSONObject out = new JSONObject();
+    try {
+      Context ctx = getContext();
+      String action = req.optString("action");
+      if ("settings".equals(action)) {
+        Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.getPackageName()));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        ctx.startActivity(i);
+        return out.put("ok", true);
+      }
+      if (!"install".equals(action)) return out.put("ok", false).put("error", "aksi tidak dikenal");
+      if (Build.VERSION.SDK_INT >= 26 && !ctx.getPackageManager().canRequestPackageInstalls()) return out.put("ok", false).put("needPermission", true);
+      File base = new File(ctx.getCacheDir(), "updates");
+      File f = new File(req.optString("path"));
+      if (!f.exists() || !f.getCanonicalPath().startsWith(base.getCanonicalPath() + File.separator)) return out.put("ok", false).put("code", "no_file");
+      String problem = verifyApk(ctx, f);
+      if (problem != null) return out.put("ok", false).put("code", problem);
+      Uri uri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".updates", f);
+      Intent i = new Intent(Intent.ACTION_VIEW);
+      i.setDataAndType(uri, "application/vnd.android.package-archive");
+      i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+      ctx.startActivity(i);
+      return out.put("ok", true);
+    } catch (Exception e) {
+      Log.e(TAG, "pemasangan gagal dibuka", e);
+      return out.put("ok", false).put("error", String.valueOf(e.getMessage()));
+    }
+  }
+
+  /** null = layak dipasang; selain itu kode masalah. Jika pemeriksaan itu sendiri gagal, biarkan pemasang Android yang memutuskan. */
+  private String verifyApk(Context ctx, File f) {
+    try {
+      PackageManager pm = ctx.getPackageManager();
+      int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+      PackageInfo apk = pm.getPackageArchiveInfo(f.getAbsolutePath(), flags);
+      if (apk == null || !ctx.getPackageName().equals(apk.packageName)) return "bad_package";
+      PackageInfo cur = pm.getPackageInfo(ctx.getPackageName(), flags);
+      long apkCode = Build.VERSION.SDK_INT >= 28 ? apk.getLongVersionCode() : apk.versionCode;
+      long curCode = Build.VERSION.SDK_INT >= 28 ? cur.getLongVersionCode() : cur.versionCode;
+      if (apkCode <= curCode) return "not_newer";
+      Signature[] a = signers(apk);
+      Signature[] b = signers(cur);
+      if (a != null && b != null && !new HashSet<>(Arrays.asList(a)).equals(new HashSet<>(Arrays.asList(b)))) return "signer_mismatch";
+      return null;
+    } catch (Exception e) {
+      Log.e(TAG, "verifikasi APK gagal", e);
+      return null;
+    }
+  }
+
+  private Signature[] signers(PackageInfo p) {
+    if (Build.VERSION.SDK_INT >= 28) return p.signingInfo == null ? null : p.signingInfo.getApkContentsSigners();
+    return p.signatures;
   }
 
   private JSONObject run(JSONObject req) throws Exception {

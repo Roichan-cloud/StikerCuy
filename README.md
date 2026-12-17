@@ -65,3 +65,11 @@ Paket yang sudah terkirim disimpan di penyimpanan aplikasi (IndexedDB): metadata
 ## 0.4.1
 - **Back:** `MainActivity.java` kini menangkap tombol Back dan menanyakannya ke halaman (`window.__scBack`). Tidak lagi bergantung pada riwayat browser (yang bisa dilewati WebView karena entri dibuat tanpa sentuhan pengguna).
 - **Kedipan hijau:** latar hijau awal (`body.boot`) dilepas begitu aplikasi tampil; tema gelap/terang diterapkan sebelum CSS dimuat.
+
+## 0.5.0 — Pembaruan di dalam aplikasi (WAJIB)
+- Saat dibuka (dan saat kembali ke aplikasi setelah >5 menit), aplikasi memeriksa GitHub Releases. Jika ada build yang lebih baru, layar **Pembaruan wajib** muncul dan aplikasi tidak bisa dipakai sampai diperbarui. Server Node juga menolak kirim/tautkan (kode 426) selama pembaruan wajib belum dipasang.
+- Pengecualian: tulis `[opsional]` di catatan rilis (atau centang "opsional" saat Run workflow) → rilis itu tidak memblokir.
+- Jika pemeriksaan gagal (offline, GitHub membatasi, repo privat), aplikasi **tidak** diblokir (tidak bisa memblokir tanpa informasi).
+- Unduhan: hanya dari github.com / *.githubusercontent.com lewat HTTPS, diperiksa ukuran dan sha256 (jika ada), lalu `FfmpegPlugin.install()` memeriksa nama paket, versionCode, dan tanda tangan APK sebelum membuka pemasang Android (FileProvider `${applicationId}.updates`, izin `REQUEST_INSTALL_PACKAGES`).
+- Jika rilis bermasalah: hapus rilisnya di GitHub atau edit catatannya dengan `[opsional]`; berlaku pada pemeriksaan berikutnya.
+- Versi lama (sebelum 0.5.0) tidak punya fitur ini, jadi tidak akan diblokir otomatis; pasang 0.5.0 sekali secara manual.

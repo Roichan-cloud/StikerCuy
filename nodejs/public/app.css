@@ -69,3 +69,4 @@ h1,h2,.sora{font-family:Sora,Inter,system-ui,sans-serif;font-weight:700;margin:0
 .chips{display:flex;flex-wrap:wrap;gap:8px}.trow{display:flex;align-items:center;justify-content:space-between;min-height:48px}.ibtn:disabled{opacity:.35}.chip:disabled{opacity:.5}
 .badge2{font-size:11px;font-weight:600;padding:2px 8px;border-radius:9px;color:var(--mut)}.badge2.rec{background:var(--soft);color:var(--gd)}.btn.soft{background:var(--soft);color:var(--gd);border:1px solid var(--ln)}.field.sel{width:auto;max-width:150px;padding:0 10px}
 body.boot{background:#02DA2B}
+.pbar{height:10px;border-radius:5px;background:var(--ln);overflow:hidden}.pbar i{display:block;height:100%;background:var(--gd);transition:width .3s}

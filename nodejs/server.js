@@ -82,8 +82,10 @@ async function withSelfFallback(sock, jid, fn) {
 }
 const num = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
 
-function createApp({ session, queue, checkUpdate, fg }) {
+function createApp({ session, queue, checkUpdate, fg, updater }) {
   const updateCheck = checkUpdate || require('./lib/update').checkUpdate;
+  const upd = updater || new (require('./lib/updater').Updater)({ check: updateCheck });
+  let blocked = false; // true jika ada pembaruan wajib yang belum dipasang
   const fgx = fg || require('./lib/fg');
   let fgTimer = null;
   const fgKeep = (text) => { fgx.show(text); clearTimeout(fgTimer); fgTimer = setTimeout(() => fgx.stop(), 120000); }; // pengaman: berhenti sendiri jika tak ada aktivitas
@@ -138,10 +140,16 @@ function createApp({ session, queue, checkUpdate, fg }) {
 
       if (req.method === 'GET' && pathname === '/api/status') return json(res, 200, session.status());
       if (req.method === 'GET' && pathname === '/api/version') return json(res, 200, require('./lib/update').readVersion());
-      if (req.method === 'GET' && pathname === '/api/update') return json(res, 200, await updateCheck());
+      if (req.method === 'GET' && pathname === '/api/update') { const r = await updateCheck(); blocked = !!(r && r.newer && r.mandatory !== false); return json(res, 200, r); }
+      if (req.method === 'GET' && pathname === '/api/update/status') return json(res, 200, upd.status());
+      if (req.method === 'POST' && pathname === '/api/update/start') return json(res, 200, await upd.start());
+      if (req.method === 'POST' && pathname === '/api/update/cancel') return json(res, 200, upd.cancel());
+      if (req.method === 'POST' && pathname === '/api/update/install') return json(res, 200, await upd.install());
+      if (req.method === 'POST' && pathname === '/api/update/settings') return json(res, 200, await upd.openSettings());
       if (req.method === 'GET' && pathname === '/api/diag') return json(res, 200, { text: await require('./lib/diag').diag() });
       if (req.method === 'GET' && pathname === '/api/logtext') return json(res, 200, { text: require('./lib/logbuf').text() });
 
+      if (req.method === 'POST' && pathname === '/api/link' && blocked) return json(res, 426, { error: 'Perbarui StikerCuy dulu untuk melanjutkan.', update: true });
       if (req.method === 'POST' && pathname === '/api/link') {
         const { method, phone } = JSON.parse((await readBody(req, 1e5)).toString() || '{}');
         try { await session.start({ method: method === 'qr' ? 'qr' : 'code', phone }); } catch (e) { return json(res, 400, { error: e.message }); }
@@ -182,6 +190,7 @@ function createApp({ session, queue, checkUpdate, fg }) {
       }
 
       if (req.method === 'POST' && pathname === '/api/send') {
+        if (blocked) return json(res, 426, { error: 'Perbarui StikerCuy dulu untuk melanjutkan.', update: true });
         if (session.state !== 'connected') return json(res, 409, { error: 'WhatsApp belum terhubung.' });
         if (queue.isFull) return json(res, 429, { error: 'Antrean penuh. Tunggu sebentar lalu coba lagi.' });
         const s = await readSend(req, res, true); if (!s) return undefined;

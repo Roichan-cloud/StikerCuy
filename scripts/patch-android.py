@@ -41,14 +41,19 @@ m = android / "app" / "src" / "main" / "AndroidManifest.xml"
 t = m.read_text()
 if "usesCleartextTraffic" not in t:
     t = t.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
-for perm in ("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "POST_NOTIFICATIONS", "WAKE_LOCK"):
+for perm in ("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "POST_NOTIFICATIONS", "WAKE_LOCK", "REQUEST_INSTALL_PACKAGES"):
     if "android.permission." + perm not in t:
         t = t.replace("</manifest>", '    <uses-permission android:name="android.permission.' + perm + '" />\n</manifest>')
 if "SendService" not in t:
     t = t.replace("</application>", '    <service android:name=".SendService" android:exported="false" android:foregroundServiceType="dataSync" />\n    </application>')
+if "UpdateFileProvider" not in t:
+    t = t.replace("</application>", '    <provider android:name=".UpdateFileProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true">\n            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" />\n        </provider>\n    </application>', 1)
+xml_dir = android / "app" / "src" / "main" / "res" / "xml"
+xml_dir.mkdir(parents=True, exist_ok=True)
+(xml_dir / "update_paths.xml").write_text('<?xml version="1.0" encoding="utf-8"?>\n<paths xmlns:android="http://schemas.android.com/apk/res/android">\n    <cache-path name="updates" path="updates/" />\n</paths>\n')
 if "android.permission.INTERNET" not in t:
     t = t.replace("</manifest>", '    <uses-permission android:name="android.permission.INTERNET" />\n</manifest>')
-m.write_text(t); changed.append("AndroidManifest.xml: cleartext + INTERNET + layanan latar belakang")
+m.write_text(t); changed.append("AndroidManifest.xml: cleartext + INTERNET + layanan latar belakang + pemasang pembaruan")
 
 gp = android / "gradle.properties"
 if gp.exists() and "jvmargs" not in gp.read_text().lower():

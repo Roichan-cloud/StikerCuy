@@ -2,6 +2,11 @@ name: Build StikerCuy APK
 
 on:
   workflow_dispatch:
+    inputs:
+      opsional:
+        description: 'Tandai rilis ini OPSIONAL (tidak memblokir versi lama)'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths-ignore: ['**.md']
@@ -73,3 +78,4 @@ jobs:
           name: StikerCuy ${{ steps.build.outputs.version }} (build ${{ steps.build.outputs.build }})
           files: ${{ steps.build.outputs.apk }}
           generate_release_notes: true
+          body: ${{ github.event.inputs.opsional == 'true' && '[opsional]' || '' }}

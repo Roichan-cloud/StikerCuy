@@ -63,12 +63,17 @@ const cases = [
   ['Preview', 'Preview', {}, 'Pilih tujuan (3)'], ['Preview nama kosong', 'Preview', { pack: '', author: '' }, 'opsional'], ['Done nama kosong', 'Done', { pack: '', author: '' }, 'Tanpa nama'], ['Preview+sheet', 'Preview', { sheet: true, chats: base.chats }, 'Keluarga Besar'], ['Sheet memuat', 'Sheet', { chats: null }, 'Kirim ke'],
   ['Sending', 'Sending', {}, 'Mengirim'], ['Done', 'Done', {}, 'Selesai sebagian'], ['Settings', 'Settings', {}, 'Pengaturan'], ['Settings update', 'Settings', { rel: { newer: true, latest: { build: 9 } } }, 'Tersedia'],
   ['Home banner', 'Home', { rel: { newer: true, latest: { build: 9 } } }, 'Pembaruan tersedia'],
+  ['Pembaruan wajib', 'ForceUpdate', { rel: { newer: true, mandatory: true, latest: { build: 9, name: 'StikerCuy 0.5.0 (build 9)', size: 41943040, notes: 'Perbaikan', apk: 'https://github.com/x/a.apk', page: 'https://x' } } }, 'Pembaruan wajib'],
+  ['Wajib tombol', 'ForceUpdate', { rel: { newer: true, mandatory: true, latest: { build: 9, name: 'b9', apk: 'https://github.com/x/a.apk' } } }, 'Perbarui sekarang'], ['Wajib versi sekarang', 'ForceUpdate', { rel: { newer: true, mandatory: true, latest: { build: 9, name: 'b9', apk: 'https://github.com/x/a.apk' } } }, 'sudah tidak bisa dipakai'],
+  ['Panel mengunduh', 'UpdatePanel', { initUp: { phase: 'downloading', received: 20971520, total: 41943040 }, rel: { latest: { build: 9, name: 'b9' } } }, '50% · 20.0 / 40.0 MB'], ['Panel batal', 'UpdatePanel', { initUp: { phase: 'downloading', received: 1, total: 2 }, rel: { latest: { build: 9, name: 'b9' } } }, 'Batal'],
+  ['Panel siap', 'UpdatePanel', { initUp: { phase: 'ready' }, rel: { latest: { build: 9, name: 'b9' } } }, 'Pasang sekarang'], ['Panel galat', 'UpdatePanel', { initUp: { phase: 'error', error: 'Ukuran file unduhan tidak sesuai. Coba lagi.' }, rel: { latest: { build: 9, name: 'b9' } } }, 'Coba lagi'],
+  ['Panel di luar Android', 'UpdatePanel', { initUp: { phase: 'unsupported' }, rel: { latest: { build: 9, name: 'b9', apk: 'https://github.com/x/a.apk' } } }, 'Unduh lewat browser'],
   ['Update tersedia', 'Update', { rel: { newer: true, latest: { build: 9, name: 'StikerCuy 0.2.0 (build 9)', size: 41943040, notes: 'Perbaikan', apk: 'https://x/a.apk', page: 'https://x' } } }, 'Versi baru tersedia'],
   ['Update terbaru', 'Update', { rel: { newer: false, latest: { build: 7, page: 'https://x' } } }, 'Sudah versi terbaru'], ['Update galat', 'Update', { rel: { error: 'Belum ada rilis' } }, 'Belum ada rilis'],
   ['Update memeriksa', 'Update', { rel: null, updBusy: true }, 'Memeriksa pembaruan'], ['About', 'About', {}, 'Versi 0.2.0 · build 7'], ['Diag', 'Diag', {}, 'Diagnostik'],
 ];
 for (const [name, comp, over, expect] of cases) {
-  const out = E[comp]({ ...base, ...over });
+  const out = E[comp](comp === 'UpdatePanel' ? { a: { ...base, ...over } } : { ...base, ...over });
   const t = text(out);
   assert.ok(t.includes(expect), `${name}: tidak ada "${expect}" di: ${t.slice(0, 200)}`);
   console.log('OK  render', name);
@@ -95,6 +100,7 @@ console.log('OK  skeleton shimmer saat memuat chat dan avatar');
   p = k({ stack: ['home', 'packedit', 'editor'], screen: 'editor', items: 0 }); assert.deepStrictEqual(JSON.parse(JSON.stringify(p.stack)), ['home'], 'riwayat basi tanpa media kembali ke Beranda');
   assert.strictEqual(k({ stack: ['home', 'packedit'], screen: 'packedit', dirty: true, items: 2 }).kind, 'arm');
   assert.strictEqual(k({ stack: ['home', 'packedit'], screen: 'packedit', dirty: true, armed: true, items: 2 }).kind, 'pop');
+  assert.strictEqual(k({ stack: ['forceupdate'], screen: 'forceupdate' }).kind, 'root', 'layar pembaruan wajib tidak bisa dilewati lewat Back');
   assert.strictEqual(k({ stack: ['home'], screen: 'home' }).kind, 'root'); assert.strictEqual(k({ stack: ['welcome'], screen: 'welcome' }).kind, 'root');
   const rb = E.rootBack; assert.strictEqual(rb(1000, 0).exit, false); assert.strictEqual(rb(2000, 1000).exit, true); assert.strictEqual(rb(5000, 1000).exit, false);
   console.log('OK  tombol Back: kembali ke layar sebelumnya; keluar hanya dari Beranda (tekan dua kali)'); }

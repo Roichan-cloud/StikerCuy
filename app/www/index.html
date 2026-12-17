@@ -34,7 +34,7 @@ function fail(e){log('ERROR: '+fmt(e));$('#busy').style.display='none';$('#err')
     const info=await call('Ffmpeg','getInfo');
     log('ffmpeg port '+info.port+' · '+info.binDir);
     call('Ffmpeg','ensureNotif').catch(()=>{});
-    try{await call('Nodejs','start',{env:{FFMPEG_PORT:String(info.port),FFMPEG_TOKEN:info.token,PORT:'3000'}});log('Node.js dimulai')}
+    try{await call('Nodejs','start',{env:{FFMPEG_PORT:String(info.port),FFMPEG_TOKEN:info.token,PORT:'3000',APP_CACHE_DIR:info.cacheDir||''}});log('Node.js dimulai')}
     catch(e){log('Node.js start: '+fmt(e)+' (diabaikan jika sudah berjalan)')}
     for(let i=0;i<90;i++){if(await ready()){$('#st').textContent='Siap';location.replace(BASE+'/?from=loader');return}await sleep(1000)}
     throw new Error('Server Node tidak menjawab setelah 90 detik')

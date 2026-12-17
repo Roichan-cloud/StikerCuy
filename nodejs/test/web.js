@@ -62,8 +62,9 @@ const buf = (f) => fs.readFileSync(f);
     sock: { sendMessage: async (jid, c) => log.push({ t: 'plain', jid, animated: c.isAnimated }), relayMessage: async (jid) => log.push({ t: 'relay', jid }),
       presenceSubscribe: async () => {}, sendPresenceUpdate: async () => {}, waUploadToServer: 1 },
   };
-  const fgCalls = [];
-  const server = createApp({ session, queue: new JobQueue({ concurrency: 1, maxWaiting: 4 }), fg: { show: async (t) => { fgCalls.push('show:' + t); }, stop: async () => { fgCalls.push('stop'); } } });
+  const fgCalls = []; let updRes = { current: { build: 5 }, error: 'x' };
+  const fakeUpd = { status: () => ({ phase: 'idle' }), start: async () => ({ phase: 'downloading' }), cancel: () => ({ phase: 'idle' }), install: async () => ({ ok: true }), openSettings: async () => ({ ok: true }) };
+  const server = createApp({ session, queue: new JobQueue({ concurrency: 1, maxWaiting: 4 }), updater: fakeUpd, checkUpdate: async () => updRes, fg: { show: async (t) => { fgCalls.push('show:' + t); }, stop: async () => { fgCalls.push('stop'); } } });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
   const post = (fields, files = {}, headers = { 'X-Requested-With': 'sticker-ui' }) => {
@@ -104,6 +105,18 @@ const buf = (f) => fs.readFileSync(f);
       assert.strictEqual(all.code, 400); assert.ok(/diri sendiri/.test(all.body.error), all.body.error);
       session.sock.relayMessage = realRelay; session.sock.sendMessage = realSend; delete session.sock.user; log.length = 0;
       console.log('OK  kirim ke diri sendiri: alamat alternatif dicoba, pesan jelas bila semua ditolak'); }
+    { // pembaruan wajib: kirim dan tautkan diblokir (426); [opsional] tidak memblokir
+      const rel = (mand) => ({ current: { build: 5 }, newer: true, mandatory: mand, latest: { build: 9, apk: 'https://github.com/x/a.apk' } });
+      updRes = rel(true); await fetch(`${base}/api/update`);
+      const blocked = await post({ ...common, kind: 'image', audioMode: 'none' }, { visual: IMG }); assert.strictEqual(blocked.code, 426); assert.ok(/Perbarui/.test(blocked.body.error));
+      const lk = await fetch(`${base}/api/link`, { method: 'POST', headers: { 'X-Requested-With': 'sticker-ui', 'Content-Type': 'application/json' }, body: '{}' }); assert.strictEqual(lk.status, 426);
+      updRes = rel(false); await fetch(`${base}/api/update`);
+      assert.strictEqual((await post({ ...common, kind: 'image', audioMode: 'none' }, { visual: IMG })).code, 200);
+      updRes = rel(true); await fetch(`${base}/api/update`); updRes = { current: { build: 9 }, newer: false, latest: { build: 9 } }; await fetch(`${base}/api/update`);
+      assert.strictEqual((await post({ ...common, kind: 'image', audioMode: 'none' }, { visual: IMG })).code, 200);
+      const j = (p, m = 'POST') => fetch(`${base}${p}`, { method: m, headers: { 'X-Requested-With': 'sticker-ui' } }).then((r) => r.json());
+      assert.strictEqual((await j('/api/update/start')).phase, 'downloading'); assert.strictEqual((await j('/api/update/status', 'GET')).phase, 'idle'); assert.strictEqual((await j('/api/update/install')).ok, true); assert.strictEqual((await j('/api/update/cancel')).phase, 'idle');
+      log.length = 0; console.log('OK  pembaruan wajib memblokir kirim & tautkan (426); [opsional] tidak; rute unduh/pasang tersambung'); }
     { const v = await (await fetch(`${base}/api/version`)).json(); assert.ok(v.version); const u = await (await fetch(`${base}/api/update`)).json(); assert.ok(u.error || u.current); console.log('OK  /api/version & /api/update'); }
     { const j = await fetch(`${base}/ian-studio.jpg`); assert.strictEqual(j.headers.get('content-type'), 'image/jpeg'); console.log('OK  gambar IAN STUDIO disajikan'); }
     { const l = await fetch(`${base}/logo.png`); assert.strictEqual(l.headers.get('content-type'), 'image/png'); assert.ok((await l.arrayBuffer()).byteLength > 1000); console.log('OK  logo.png disajikan'); }

@@ -22,8 +22,10 @@ async function checkUpdate(fetchImpl = globalThis.fetch) {
   const asset = (j.assets || []).find((a) => /\.apk$/i.test(a.name));
   return {
     current,
-    latest: { build, name: j.name || j.tag_name || '', notes: String(j.body || '').slice(0, 800), published: j.published_at || '', page: j.html_url || '', apk: asset ? asset.browser_download_url : null, size: asset ? asset.size : 0 },
+    latest: { build, name: j.name || j.tag_name || '', notes: String(j.body || '').slice(0, 800), published: j.published_at || '', page: j.html_url || '', apk: asset ? asset.browser_download_url : null, size: asset ? asset.size : 0, digest: asset && asset.digest ? asset.digest : '' },
     newer: build > Number(current.build || 0) && !!asset,
+    // Pembaruan WAJIB kecuali catatan rilis memuat [opsional] / [optional]
+    mandatory: !/\[(opsional|optional)\]/i.test(String(j.body || '')),
   };
 }
 
